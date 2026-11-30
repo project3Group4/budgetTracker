@@ -1,5 +1,6 @@
 package com.budgettracker.api.controller;
 
+import com.budgettracker.api.dto.PaycheckPatchRequest;
 import com.budgettracker.api.dto.PaycheckRequest;
 import com.budgettracker.api.dto.PaycheckResponse;
 import com.budgettracker.api.entity.Paycheck;
@@ -73,5 +74,17 @@ public class PaycheckController {
         paycheckService.deletePaycheck(userId);
 
         return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Patches the information in the paycheck, one of the requests can be null.
+     * @param jwt user authentication principal
+     * @param request the patch request body
+     * @return paycheck response
+     */
+    @PatchMapping
+    public PaycheckResponse patchPaycheck(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PaycheckPatchRequest request){
+        Long userId = Long.valueOf(jwt.getSubject());
+        return paycheckService.patchPaycheck(userId, request);
     }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Platform, StyleSheet, ScrollView, Text, View } from "react-native";
+import { Button, Platform, StyleSheet, ScrollView, Text, View, TextInput } from "react-native";
 import { useRouter } from "expo-router";
 
 import * as SecureStore from "expo-secure-store";
@@ -74,6 +74,8 @@ export default function HomePage() {
     const [checkAuthorization, setCheckAuthorization] = useState(true);
     const [categories, setCategories] = useState<Category[]>([]);
     const [paycheck, setPaycheck] = useState<Paycheck | null>(null);
+    const [paycheckAmount, setPaycheckAmount] = useState('');
+    const [savingsPercent, setSavingsPercent] = useState('');
     const [financials, setFinancials] = useState<Financials[]>([]);
     const [expenses, setExpenses] = useState<Expense[]>([]);
     const [error, setError] = useState('');
@@ -241,39 +243,118 @@ export default function HomePage() {
     }
 
     // Fetches the expense information from the financials
-        async function fetchExpenses(financialsToLoad: Financials[]){
-            try{
-               const token = await getToken();
-               if(!token){
-                   router.replace('/');
-                   return;
-               }
-
-               const results = await Promise.all(
-                   financialsToLoad.map(async(financial) => {
-                        const response = await fetch(
-                            `${API_URL}/api/v1/user/me/paycheck/financials/${financial.id}/expenses`,
-                            {
-                                method: 'GET',
-                                headers: {
-                                    Authorization: `Bearer ${token}`
-                                }
-                            }
-                        );
-
-                        if(!response.ok){
-                            throw new Error('Unable to retrieve your expenses.');
-                        }
-
-                        const data: Expense[] = await response.json();
-                        return data;
-                   })
-               );
-            setExpenses(results.flat());
-            } catch(err){
-                setError('Unable to retrieve your expenses.')
+    async function fetchExpenses(financialsToLoad: Financials[]){
+        try{
+            const token = await getToken();
+            if(!token){
+                router.replace('/');
+                return;
             }
+
+            const results = await Promise.all(
+                financialsToLoad.map(async(financial) => {
+                    const response = await fetch(
+                        `${API_URL}/api/v1/user/me/paycheck/financials/${financial.id}/expenses`,
+                        {
+                            method: 'GET',
+                            headers: {
+                                Authorization: `Bearer ${token}`
+                            }
+                        }
+                    );
+
+                    if(!response.ok){
+                        throw new Error('Unable to retrieve your expenses.');
+                    }
+
+                    const data: Expense[] = await response.json();
+                    return data;
+                })
+            );
+            setExpenses(results.flat());
+        } catch(err){
+            setError('Unable to retrieve your expenses.')
         }
+    }
+
+    async function updatePaycheck(){
+        setError('');
+        const newPaycheck = paycheckAmount.trim() === ''
+            ? null : Number(paycheckAmount);
+        const newSavings = savingsPercent.trim() === ''
+            ? null : Number(savingsPercent);
+
+        if(newPaycheck === null && newSavings === null){
+            setError('Please enter at least one value to update paycheck information.');
+            return;
+        }
+
+        if (newPaycheck !== null &&
+            (!Number.isFinite(newPaycheck) || newPaycheck <= 0)) {
+            setError('Paycheck amount must be greater than zero.');
+            return;
+        }
+
+        if (newPaycheck !== null &&
+            newPaycheck > 9999999999.99){
+            setError('Paycheck amount is too large.');
+            return;
+        }
+
+        if (newSavings !== null &&
+            (!Number.isFinite(newSavings) || newSavings < 0 || newSavings > 100)) {
+            setError('Savings percentage must be between 0 and 100.');
+            return;
+        }
+
+        const updateData: {
+            paycheckAmount?: number;
+            savingsPercent?: number;
+        } = {};
+
+        if (newPaycheck !== null) {
+            updateData.paycheckAmount = newPaycheck;
+        }
+
+        if (newSavings !== null) {
+            updateData.savingsPercent = newSavings;
+        }
+
+        try {
+            const token = await getToken();
+            if (!token) {
+                router.replace('/');
+                return;
+            }
+
+            const response = await fetch(
+                `${API_URL}/api/v1/user/me/paycheck`,
+                {
+                    method: 'PATCH',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(updateData),
+                }
+            );
+
+            if(!response.ok){
+                throw new Error('Unable to update your paycheck information.');
+            }
+
+            const updatedPaycheck = await fetchPaycheck();
+            if (updatedPaycheck) {
+                setPaycheckAmount('');
+                setSavingsPercent('');
+            }
+        } catch(err){
+            setError(
+                err instanceof Error
+                    ? err.message : 'Unable to update your paycheck information.'
+            );
+        }
+    }
 
     // This basically makes sure the only financials we use and show are ones in active categories
     const activeFinancials = financials.filter((financial) =>
@@ -323,6 +404,10 @@ export default function HomePage() {
                     Welcome {user.displayName}!
                 </Text>
             )}
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+                <Button title = "Sign Out" onPress = {signOut}/>
+                <Button title = "Edit Profile" onPress = {goToProfile}/>
+            </View>
             {paycheck && (
                 <Text>
                     Your current paycheck is ${paycheck.paycheckAmount.toFixed(2)} and your current savings percentage is {paycheck.savingsPercent}%.
@@ -330,9 +415,36 @@ export default function HomePage() {
             )}
 
             <Text>
-                Your budget after savings is ${availableBudget.toFixed(2)}.
-                You're planning to put ${savingsAmount.toFixed(2)} into savings.
+                Your budget after savings is ${availableBudget.toFixed(2)}. You're planning to put ${savingsAmount.toFixed(2)} into savings.
             </Text>
+            <Text>
+                Update paycheck Information:
+            </Text>
+            <View style={styles.rowContainer}>
+                <View style={styles.inputGroup}>
+                    <Text>Change paycheck amount</Text>
+                    <TextInput
+                        style={styles.input}
+                        placeholder="Enter new paycheck amount (optional)"
+                        placeholderTextColor="#64748B"
+                        keyboardType="decimal-pad"
+                        value={paycheckAmount}
+                        onChangeText={setPaycheckAmount}
+                    />
+                </View>
+                <View style={styles.inputGroup}>
+                    <Text>Change savings percentage</Text>
+                    <TextInput
+                        style={styles.input}
+                        placeholder="Enter new savings percentage (optional)"
+                        placeholderTextColor="#64748B"
+                        keyboardType="decimal-pad"
+                        value={savingsPercent}
+                        onChangeText={setSavingsPercent}
+                    />
+                </View>
+            </View>
+            <Button title = "Save Changes" onPress = {updatePaycheck} />
             {/* I want to put 2 buttons or inputs that let the user change their paycheck or savings amount if they made a mistake */}
 
             <Text>
@@ -381,10 +493,6 @@ export default function HomePage() {
                     </View>
                 );
             })}
-
-
-            <Button title = "Sign Out" onPress = {signOut}/>
-            <Button title = "Edit Profile" onPress = {goToProfile}/>
             </>
         )}
         </ScrollView>
@@ -402,4 +510,18 @@ const styles = StyleSheet.create({
         backgroundColor: '#F1F5F9',
         flex: 1,
     },
+    rowContainer: {
+        flexDirection: 'row',
+        gap: 16,
+      },
+      inputGroup: {
+        flex: 1,
+        gap: 6,
+      },
+      input: {
+        borderWidth: 1,
+        borderColor: '#ccc',
+        borderRadius: 6,
+        padding: 8,
+      },
 });

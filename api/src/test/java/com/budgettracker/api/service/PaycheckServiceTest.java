@@ -1,5 +1,6 @@
 package com.budgettracker.api.service;
 
+import com.budgettracker.api.dto.PaycheckPatchRequest;
 import com.budgettracker.api.dto.PaycheckRequest;
 import com.budgettracker.api.dto.PaycheckResponse;
 import com.budgettracker.api.entity.Paycheck;
@@ -255,5 +256,88 @@ class PaycheckServiceTest {
         verify(paycheckRepository).save(result);
     }
 
+    @Test
+    void patchPaycheckUpdatesBothFields() {
+        User user = new User("test@example.com", "Test User", Role.USER);
 
+        Paycheck existingPaycheck = new Paycheck(
+                user,
+                new BigDecimal("2500.00"),
+                new BigDecimal("10.00")
+        );
+
+        PaycheckPatchRequest request = new PaycheckPatchRequest(
+                new BigDecimal("3000.00"),
+                new BigDecimal("20.00")
+        );
+
+        when(paycheckRepository.findByUserId(1L))
+                .thenReturn(Optional.of(existingPaycheck));
+
+        PaycheckResponse result = paycheckService.patchPaycheck(1L, request);
+
+        assertEquals(new BigDecimal("3000.00"), result.paycheckAmount());
+        assertEquals(new BigDecimal("20.00"), result.savingsPercent());
+
+        verify(paycheckRepository).findByUserId(1L);
+    }
+
+    @Test
+    void patchPaycheckUpdatesWhenOnlyOneUpdate() {
+        User user = new User("test@example.com", "Test User", Role.USER);
+
+        Paycheck existingPaycheck = new Paycheck(
+                user,
+                new BigDecimal("2500.00"),
+                new BigDecimal("10.00")
+        );
+
+        PaycheckPatchRequest request = new PaycheckPatchRequest(
+                new BigDecimal("3000.00"),
+                null
+        );
+
+        when(paycheckRepository.findByUserId(1L))
+                .thenReturn(Optional.of(existingPaycheck));
+
+        PaycheckResponse result = paycheckService.patchPaycheck(1L, request);
+
+        assertEquals(new BigDecimal("3000.00"), result.paycheckAmount());
+        assertEquals(new BigDecimal("10.00"), result.savingsPercent());
+    }
+
+    @Test
+    void patchPaycheckRejectsEmptyRequest() {
+        PaycheckPatchRequest request = new PaycheckPatchRequest(null, null);
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> paycheckService.patchPaycheck(1L, request)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+
+        verifyNoInteractions(paycheckRepository);
+    }
+
+    @Test
+    void patchPaycheckRejectsMissingPaycheck() {
+        PaycheckPatchRequest request = new PaycheckPatchRequest(
+                new BigDecimal("3000.00"),
+                null
+        );
+
+        when(paycheckRepository.findByUserId(1L))
+                .thenReturn(Optional.empty());
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> paycheckService.patchPaycheck(1L, request)
+        );
+
+        assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+        assertEquals("Paycheck not found", exception.getReason());
+
+        verify(paycheckRepository).findByUserId(1L);
+    }
 }

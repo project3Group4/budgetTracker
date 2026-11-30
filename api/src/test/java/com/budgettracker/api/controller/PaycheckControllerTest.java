@@ -4,6 +4,8 @@ import com.budgettracker.api.dto.PaycheckRequest;
 import com.budgettracker.api.entity.Paycheck;
 import com.budgettracker.api.security.SecurityConfig;
 import com.budgettracker.api.service.PaycheckService;
+import com.budgettracker.api.dto.PaycheckPatchRequest;
+import com.budgettracker.api.dto.PaycheckResponse;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +27,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 @WebMvcTest(PaycheckController.class)
 @Import(SecurityConfig.class)
@@ -140,6 +143,70 @@ class PaycheckControllerTest {
     void deletingExistingPaycheckWithoutCorrectUserIsUnauthorized() throws Exception{
         mockMvc.perform(delete("/api/v1/user/me/paycheck").with(csrf()))
                 .andExpect(status().isUnauthorized());
+        verifyNoInteractions(paycheckService);
+    }
+
+    @Test
+    void patchesExistingPaycheck() throws Exception {
+        when(paycheckService.patchPaycheck(eq(1L), any(PaycheckPatchRequest.class)))
+                .thenReturn(new PaycheckResponse(
+                        1L,
+                        new BigDecimal("3000.00"),
+                        new BigDecimal("20.00")
+                ));
+
+        mockMvc.perform(
+                        patch("/api/v1/user/me/paycheck")
+                                .with(jwt().jwt(token -> token.subject("1")))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                            {
+                                "paycheckAmount": 3000.00,
+                                "savingsPercent": 20.00
+                            }
+                            """)
+                )
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(jsonPath("$.paycheckAmount").value(3000.00))
+                .andExpect(jsonPath("$.savingsPercent").value(20.00));
+    }
+
+    @Test
+    void patchingPaycheckWhenNoneExistsReturnsNotFound() throws Exception {
+        when(paycheckService.patchPaycheck(eq(5L), any(PaycheckPatchRequest.class)))
+                .thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Paycheck not found"));
+
+        mockMvc.perform(
+                        patch("/api/v1/user/me/paycheck")
+                                .with(jwt().jwt(token -> token.subject("5")))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                            {
+                                "savingsPercent": 20.00
+                            }
+                            """)
+                )
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void patchingPaycheckWithInvalidValueReturnsBadRequest() throws Exception {
+        mockMvc.perform(
+                        patch("/api/v1/user/me/paycheck")
+                                .with(jwt().jwt(token -> token.subject("1")))
+                                .with(csrf())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("""
+                            {
+                                "savingsPercent": 150.00
+                            }
+                            """)
+                )
+                .andExpect(status().isBadRequest());
+
         verifyNoInteractions(paycheckService);
     }
 }
