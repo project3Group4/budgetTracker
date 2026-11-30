@@ -74,20 +74,6 @@ public class PaycheckService {
     }
 
     /**
-     * Deletes paycheck belonging to user
-     * @param userId Long
-     */
-    @Transactional
-    public void deletePaycheck(Long userId) {
-        User user = userRepository.findById(userId).orElseThrow(() -> new ResponseStatusException(
-                HttpStatus.NOT_FOUND, "User not found"));
-        Paycheck paycheck = paycheckRepository.findByUserId(user.getId())
-                .orElseThrow(() ->
-                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Paycheck not found"));
-        paycheckRepository.delete(paycheck);
-    }
-
-    /**
      * Partially updates the user's paycheck; only non-null fields are changed
      * @param userId Long
      * @param request patch request (fields may be null)
@@ -114,6 +100,20 @@ public class PaycheckService {
                 paycheck.getPaycheckAmount(),
                 paycheck.getSavingsPercent()
         );
+    }
+
+    /**
+     * Deletes paycheck belonging to user
+     * @param userId Long
+     */
+    @Transactional
+    public void deletePaycheck(Long userId) {
+        User user = userRepository.findById(userId).orElseThrow(() -> new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "User not found"));
+        Paycheck paycheck = paycheckRepository.findByUserId(user.getId())
+                .orElseThrow(() ->
+                        new ResponseStatusException(HttpStatus.NOT_FOUND, "Paycheck not found"));
+        paycheckRepository.delete(paycheck);
     }
 
     /**

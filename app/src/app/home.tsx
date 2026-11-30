@@ -74,11 +74,20 @@ export default function HomePage() {
     const [checkAuthorization, setCheckAuthorization] = useState(true);
     const [categories, setCategories] = useState<Category[]>([]);
     const [paycheck, setPaycheck] = useState<Paycheck | null>(null);
-    const [paycheckAmount, setPaycheckAmount] = useState('');
-    const [savingsPercent, setSavingsPercent] = useState('');
     const [financials, setFinancials] = useState<Financials[]>([]);
     const [expenses, setExpenses] = useState<Expense[]>([]);
     const [error, setError] = useState('');
+
+    const [paycheckAmount, setPaycheckAmount] = useState('');
+    const [savingsPercent, setSavingsPercent] = useState('');
+
+    const [editFinancialAmounts, setEditFinancialAmounts] = useState<Record<number, string>>({});
+
+    const [newExpenseAmounts, setNewExpenseAmounts] = useState<Record<number, string>>({});
+    const [newExpenseDescriptions, setNewExpenseDescriptions] = useState<Record<number, string>>({});
+
+    const [editExpenseAmounts, setEditExpenseAmounts] = useState<Record<number, string>>({});
+    const [editExpenseDescriptions, setEditExpenseDescriptions] = useState<Record<number, string>>({});
 
     // This should check to make sure the user is logged in and redirect them to the sign in if not
     useEffect(() => {
@@ -277,6 +286,7 @@ export default function HomePage() {
         }
     }
 
+    // Function updates the paycheck amount and savings percent values if applicable
     async function updatePaycheck(){
         setError('');
         const newPaycheck = paycheckAmount.trim() === ''
@@ -320,6 +330,16 @@ export default function HomePage() {
             updateData.savingsPercent = newSavings;
         }
 
+        // Checks if the other budgeting stuff doesnt go over when paycheck changes
+        const proposedPaycheck = newPaycheck ?? paycheck?.paycheckAmount ?? 0;
+        const proposedSavings = newSavings ?? paycheck?.savingsPercent ?? 0;
+
+        const proposedAvailableBudget = proposedPaycheck * (1 - proposedSavings / 100);
+        if (totalFinancials > proposedAvailableBudget) {
+            setError('Your existing allocations exceed the proposed available budget.');
+            return;
+        }
+
         try {
             const token = await getToken();
             if (!token) {
@@ -356,6 +376,272 @@ export default function HomePage() {
         }
     }
 
+    // Function updates financial allocation amount
+    async function updateFinancial(financialId: number){
+        setError('');
+
+        const amountInput = editFinancialAmounts[financialId] ?? '';
+        const amount = Number(amountInput);
+
+        if(amountInput.trim() === '' || !Number.isFinite(amount) || amount <= 0){
+            setError('Allocation amount must be greater than zero.');
+            return;
+        }
+
+        const financial = financials.find((item) => item.id === financialId);
+
+        if(!financial){
+            setError('Unable to find this financial allocation.');
+            return;
+        }
+
+        // makes sure allocation doesnt go above paycheck
+        const otherAllocations = activeFinancials.filter((item) => item.id !== financialId);
+        const otherAllocationTotal = otherAllocations.reduce((total, item) => total + item.setAmount, 0);
+
+        if(otherAllocationTotal + amount > availableBudget){
+            setError('Your allocations exceeds your available budget.');
+            return;
+        }
+
+        // makes sure allocation doesnt go below expenses
+        const categoryExpenseTotal = expenses.filter((expense) => expense.financialId === financialId).reduce((total, expense) => total + expense.amount, 0);
+
+        if(amount < categoryExpenseTotal){
+            setError('Your allocation cannot go below your existing expenses.');
+            return;
+        }
+
+        try{
+            const token = await getToken();
+            if(!token){
+                router.replace('/');
+                return;
+            }
+
+            const response = await fetch(
+                `${API_URL}/api/v1/user/me/paycheck/financials/${financialId}`,
+                {
+                    method: 'PATCH',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({setAmount: amount}),
+                }
+            );
+
+            if(!response.ok){
+                throw new Error('Unable to update financial allocation.');
+            }
+
+            await fetchFinancials();
+            setEditFinancialAmounts((previous) => ({...previous, [financialId]: '',}));
+        } catch(err){
+            setError(err instanceof Error ? err.message : 'Unable to update financial allocation.');
+        }
+    }
+
+    // This tries to create a new expense
+    async function createExpense(financialId: number){
+        setError('');
+
+        const amountInput = newExpenseAmounts[financialId] ?? '';
+        const description = newExpenseDescriptions[financialId] ?? '';
+
+        const amount = Number(amountInput);
+
+        const financial = financials.find((item) => item.id === financialId);
+
+        if(!financial){
+            setError('Unable to find this financial allocation.');
+            return;
+        }
+
+        // finds the exisiting total expenses in the category
+        const categoryExpenses = expenses.filter((expense) => expense.financialId === financialId);
+        const totalCategoryExpenses = categoryExpenses.reduce((total, expense) => total + expense.amount, 0);
+        const remainingCategoryBudget = financial.setAmount - totalCategoryExpenses;
+
+        if (amountInput.trim() === '' || !Number.isFinite(amount) || amount <= 0) {
+            setError('Expense amount must be greater than zero.');
+            return;
+        }
+
+        if(amount > remainingCategoryBudget){
+            setError('This expense exceeds the category budget.');
+            return;
+        }
+
+        try{
+            const token = await getToken();
+            if (!token) {
+                router.replace('/');
+                return;
+            }
+
+            const response = await fetch(
+                `${API_URL}/api/v1/user/me/paycheck/financials/${financialId}/expenses`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        amount: amount,
+                        description: description,
+                    }),
+                }
+            );
+
+            if(!response.ok){
+                throw new Error('Unable to create the new expense.');
+            }
+
+            await fetchExpenses(financials);
+
+            setNewExpenseAmounts((previous) => ({...previous, [financialId]: '',}));
+            setNewExpenseDescriptions((previous) => ({...previous, [financialId]: '',}));
+        } catch(err){
+            setError(err instanceof Error ? err.message : 'Unable to create the new expense.');
+        }
+    }
+
+    // This tries to edit an existing expense
+    async function updateExpense(financialId: number, expenseId: number){
+        setError('');
+
+        const amountInput = editExpenseAmounts[expenseId] ?? '';
+        const description = editExpenseDescriptions[expenseId] ?? '';
+
+        const financial = financials.find((item) => item.id === financialId);
+        const existingExpense = expenses.find((item) => item.id === expenseId && item.financialId === financialId);
+
+        if(!financial || !existingExpense){
+            setError('Unable to find the expense.');
+            return;
+        }
+
+        if(amountInput.trim() === '' && description.trim() === ''){
+            setError('Please enter at least one value to update.');
+            return;
+        }
+
+        const updateData: {amount?: number; description?: string;} = {};
+
+        // checking if the amount input is valid
+        if(amountInput.trim() !== ''){
+            const amount = Number(amountInput);
+
+            if(!Number.isFinite(amount) || amount <= 0){
+                setError('Expense amount must be greater than zero.');
+                return;
+            }
+
+            // excludes existing expenses and gets remaining amount for this expense
+            const otherExpenses = expenses.filter((expense) => expense.financialId === financialId && expense.id !== expenseId);
+            const totalOtherExpenses = otherExpenses.reduce((total, expenses) => total + expense.amount, 0);
+            const remainingForThisExpense = financial.setAmount - totalOtherExpenses;
+
+            if(amount > remainingForThisExpense){
+                setError('This expense exceeds the category budget.');
+                return;
+            }
+            updateData.amount = amount;
+        }
+        if(description.trim() !== ''){
+            updateData.description = description;
+        }
+
+        try{
+            const token = await getToken();
+            if (!token) {
+                router.replace('/');
+                return;
+            }
+
+            const response = await fetch(
+                `${API_URL}/api/v1/user/me/paycheck/financials/${financialId}/expenses/${expenseId}`,
+                {
+                    method: 'PATCH',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(updateData),
+                }
+            );
+
+            if(!response.ok){
+                throw new Error('Unable to update this expense.');
+            }
+
+            await fetchExpenses(financials);
+
+            setEditExpenseAmounts((previous) => ({...previous, [expenseId]: '',}));
+            setEditExpenseDescriptions((previous) => ({...previous, [expenseId]: '',}));
+        } catch(err){
+            setError(err instanceof Error ? err.message : 'Unable to update this expense.');
+        }
+    }
+
+    // Deletes expenses
+    async function deleteExpense(financialId: number, expenseId: number){
+        setError('');
+
+        try{
+            const token = await getToken();
+            if(!token) {
+                router.replace('/');
+                return;
+            }
+
+            const response = await fetch(
+                `${API_URL}/api/v1/user/me/paycheck/financials/${financialId}/expenses/${expenseId}`,
+                {
+                    method: 'DELETE',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                    },
+                }
+            );
+
+            if(!response.ok){
+                throw new Error('Unable to delete expense.');
+            }
+
+            await fetchExpenses(financials);
+        } catch(err){
+            setError(err instanceof Error ? err.message : 'Unable to delete expense.')
+        }
+    }
+
+    // handles editing a financial amount
+    function handleEditFinancialAmount(financialId: number, value: string){
+        setEditFinancialAmounts((previous) => ({...previous, [financialId]:value}));
+    }
+
+    // handles editing an expense amount
+    function handleEditExpenseAmounts(expenseId: number, value: string){
+        setEditExpenseAmounts((previous) => ({...previous, [expenseId]:value}));
+    }
+
+    // handles editing an expense description
+    function handleEditExpenseDescriptions(expenseId: number, value: string){
+        setEditExpenseDescriptions((previous) => ({...previous, [expenseId]:value}));
+    }
+
+    // handles making an expense amount
+    function handleNewExpenseAmount(expenseId: number, value: string){
+        setNewExpenseAmounts((previous) => ({...previous, [expenseId]:value}));
+    }
+
+    // handles making an expense description
+    function handleNewExpenseDescription(expenseId: number, value: string){
+        setNewExpenseDescriptions((previous) => ({...previous, [expenseId]:value}));
+    }
+
     // This basically makes sure the only financials we use and show are ones in active categories
     const activeFinancials = financials.filter((financial) =>
         categories.some((category) =>
@@ -390,6 +676,33 @@ export default function HomePage() {
     // Subtracts that total amount from the budget
     const remainingBudget = availableBudget - totalFinancials;
 
+    // Finds total expenses in active categories
+    const totalExpenses = activeFinancials.reduce((total, financial) => {
+        const categoryTotal = expenses
+            .filter((expense) => expense.financialId === financial.id)
+            .reduce((sum, expense) => sum + expense.amount, 0);
+
+        return total + categoryTotal;
+    }, 0);
+
+    // Finds top category by first finding value of each category then finding the highest one
+    const categorySpending = activeFinancials.map((financial) => {
+        const totalSpent = expenses
+            .filter((expense) => expense.financialId === financial.id)
+            .reduce((total, expense) => total + expense.amount, 0);
+
+        return {
+            categoryId: financial.categoryId,
+            totalSpent: totalSpent,
+        };
+    });
+
+    const largestSpendingCategory = categorySpending.reduce(
+        (largest, current) =>
+            current.totalSpent > largest.totalSpent ? current : largest,
+        {categoryId: -1, totalSpent: 0}
+    );
+
     return(
         <ScrollView style={styles.screen} contentContainerStyle={[styles.container]} keyboardShouldPersistTaps="handled">
         {checkAuthorization ? (
@@ -405,8 +718,8 @@ export default function HomePage() {
                 </Text>
             )}
             <View style={{ flexDirection: 'row', gap: 10 }}>
-                <Button title = "Sign Out" onPress = {signOut}/>
-                <Button title = "Edit Profile" onPress = {goToProfile}/>
+                <Button title = "Sign Out" color="#DC143C"  onPress = {signOut}/>
+                <Button title = "Edit Profile" color="#FFA500" onPress = {goToProfile}/>
             </View>
             {paycheck && (
                 <Text>
@@ -444,35 +757,52 @@ export default function HomePage() {
                     />
                 </View>
             </View>
-            <Button title = "Save Changes" onPress = {updatePaycheck} />
-            {/* I want to put 2 buttons or inputs that let the user change their paycheck or savings amount if they made a mistake */}
+            <Button title = "Save Changes" color="#FFA500" onPress = {updatePaycheck} />
 
             <Text>
                 After your current inputted financial allocations, your budget remains at: ${remainingBudget.toFixed(2)}
             </Text>
 
-            {/* - Need buttons that allow user to change those financial allocations
-             - Need buttons that allow user to delete or change an allocation or expense
-             - I would need a way to validate it all too probably, to make sure we don't go beyond the paycheck amount?*/}
+            <Text>
+                Your total budgeted finances are: ${totalFinancials.toFixed(2)}. Your total spending is ${totalExpenses.toFixed(2)}.
+            </Text>
 
             <Text>
-                Your total budgeted finances are: ${totalFinancials.toFixed(2)}.
-                Your largest spending category is (name of category)
+                Your largest spending category is {
+                    largestSpendingCategory.categoryId === -1 || largestSpendingCategory.totalSpent === 0
+                    ? 'None yet' : getCategoryName(largestSpendingCategory.categoryId)}
+                    {' '}(${largestSpendingCategory.totalSpent.toFixed(2)})
             </Text>
             <Text> Your current financial allocations and expenses for each spending category are: </Text>
             {activeFinancials.map((financial) => {
                 const categoryExpenses = expenses.filter(
                     (expense) => expense.financialId === financial.id
                 );
+                const totalCategoryExpenses = categoryExpenses.reduce((total, expense) => total + expense.amount, 0);
+                const remainingCategoryBudget = financial.setAmount - totalCategoryExpenses;
+
                 return(
                     <View key={financial.id}>
                         <Text>
-                            {getCategoryName(financial.categoryId)}
+                            Category: {getCategoryName(financial.categoryId)}
                         </Text>
 
                         <Text>
                             Budget: ${financial.setAmount.toFixed(2)}
                         </Text>
+
+                        <Text>
+                            Edit allocation amount:
+                        </Text>
+                        <TextInput
+                            style={styles.input}
+                            placeholder="Enter new allocation amount"
+                            placeholderTextColor="#64748B"
+                            keyboardType="decimal-pad"
+                            value={editFinancialAmounts[financial.id] ?? ''}
+                            onChangeText={(value) => handleEditFinancialAmount(financial.id, value)}
+                        />
+                        <Button title="Update Allocation" color="#FFA500" onPress={() => updateFinancial(financial.id)} />
 
                         {categoryExpenses.length === 0 ? (
                             <Text>
@@ -487,10 +817,69 @@ export default function HomePage() {
                                     <Text>
                                         ${expense.amount.toFixed(2)}
                                     </Text>
+                                    <Button title="Delete Expense" color="#DC143C" onPress={() => deleteExpense(financial.id, expense.id)}/>
+                                    <Text>
+                                        Edit expense information
+                                    </Text>
+                                    <View style={styles.rowContainer}>
+                                        <View style={styles.inputGroup}>
+                                            <Text>Enter a new expense amount</Text>
+                                            <TextInput
+                                                style={styles.input}
+                                                placeholder="Enter expense amount here (optional)"
+                                                placeholderTextColor="#64748B"
+                                                keyboardType="decimal-pad"
+                                                value={editExpenseAmounts[expense.id] ?? ''}
+                                                onChangeText={(value) => handleEditExpenseAmounts(expense.id, value)}
+                                            />
+                                        </View>
+                                        <View style={styles.inputGroup}>
+                                            <Text>Enter a new expense description</Text>
+                                            <TextInput
+                                                style={styles.input}
+                                                placeholder="Enter an expense description (optional)"
+                                                placeholderTextColor="#64748B"
+                                                value={editExpenseDescriptions[expense.id] ?? ''}
+                                                onChangeText={(value) => handleEditExpenseDescriptions(expense.id, value)}
+                                            />
+                                        </View>
+                                    </View>
+                                    <Button title = "Save Changes" color="#FFA500" onPress = {() => updateExpense(financial.id, expense.id)} />
                                 </View>
                             ))
                         )}
-                    </View>
+                    <Text>
+                        Add an expense
+                    </Text>
+                        <View style={styles.rowContainer}>
+                            <View style={styles.inputGroup}>
+                                <Text>Enter expense amount</Text>
+                                <TextInput
+                                    style={styles.input}
+                                    placeholder="Enter expense amount here"
+                                    placeholderTextColor="#64748B"
+                                    keyboardType="decimal-pad"
+                                    value={newExpenseAmounts[financial.id] ?? ''}
+                                    onChangeText={(value) => handleNewExpenseAmount(financial.id, value)}
+                                />
+                            </View>
+                            <View style={styles.inputGroup}>
+                                <Text>Enter an expense description (optional)</Text>
+                                <TextInput
+                                    style={styles.input}
+                                    placeholder="Enter an expense description (optional)"
+                                    placeholderTextColor="#64748B"
+                                    value={newExpenseDescriptions[financial.id] ?? ''}
+                                    onChangeText={(value) => handleNewExpenseDescription(financial.id, value)}
+                                />
+                            </View>
+                        </View>
+                        <Button title = "Create Expense" onPress = {() => createExpense(financial.id)} />
+
+                        <Text>
+                            After your expenses, your remaining budget for this category is: ${remainingCategoryBudget.toFixed(2)}
+                        </Text>
+                        </View>
                 );
             })}
             </>

@@ -1,6 +1,10 @@
 package com.budgettracker.api.controller;
 
+import com.budgettracker.api.dto.ExpensePatchRequest;
+import com.budgettracker.api.dto.ExpenseRequest;
 import com.budgettracker.api.dto.ExpenseResponse;
+import com.budgettracker.api.dto.FinancialsPatchRequest;
+import com.budgettracker.api.dto.FinancialsRequest;
 import com.budgettracker.api.dto.FinancialsResponse;
 import com.budgettracker.api.service.FinancialsService;
 
@@ -9,7 +13,10 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
 import java.util.List;
+
+import jakarta.validation.Valid;
 
 /**
  * The controller for the financials API routes
@@ -40,6 +47,25 @@ public class FinancialsController {
     }
 
     /**
+     * Creates a new financial, multiple can be made but there shouldn't be more than one per category
+     * @param jwt user authentication principal
+     * @param request post request
+     * @return response entity
+     */
+    @PostMapping
+    public ResponseEntity<FinancialsResponse> createFinancials(@AuthenticationPrincipal Jwt jwt,
+                                                               @Valid @RequestBody FinancialsRequest request){
+        Long userId = Long.valueOf(jwt.getSubject());
+        FinancialsResponse created = financialsService.createFinancial(userId, request);
+
+        return ResponseEntity
+                .created(URI.create(
+                        "/api/v1/user/me/paycheck/financials/" + created.id()
+                ))
+                .body(created);
+    }
+
+    /**
      * Gets a single financial information for authenticated user for their current paycheck
      * @param financialId the ID of the financial record
      * @param jwt user authentication principal
@@ -50,6 +76,22 @@ public class FinancialsController {
         Long userId = Long.valueOf(jwt.getSubject());
 
         return financialsService.findFinancialByID(financialId, userId);
+    }
+
+    /**
+     * Patches the financial's set amount
+     * @param financialId the ID of the financial record
+     * @param jwt user authentication principal
+     * @param request the set amount request
+     * @return An updated financial response
+     */
+    @PatchMapping("/{financialId}")
+    public FinancialsResponse patchFinancial(@PathVariable Long financialId,
+                                             @AuthenticationPrincipal Jwt jwt,
+                                             @Valid @RequestBody FinancialsPatchRequest request){
+        Long userId = Long.valueOf(jwt.getSubject());
+
+        return financialsService.patchFinancial(financialId, userId, request);
     }
 
     /**
@@ -81,6 +123,27 @@ public class FinancialsController {
     }
 
     /**
+     * Creates a new expense
+     * @param financialId the ID of the financial record it's for
+     * @param jwt user authentication principal
+     * @param request post request
+     * @return response entity
+     */
+    @PostMapping("/{financialId}/expenses")
+    public ResponseEntity<ExpenseResponse> createExpenses(@PathVariable Long financialId,
+                                                             @AuthenticationPrincipal Jwt jwt,
+                                                             @Valid @RequestBody ExpenseRequest request){
+        Long userId = Long.valueOf(jwt.getSubject());
+        ExpenseResponse created = financialsService.createExpense(financialId, userId, request);
+
+        return ResponseEntity
+                .created(URI.create(
+                        "/api/v1/user/me/paycheck/financials/" + financialId + "/expenses/" + created.id()
+                ))
+                .body(created);
+    }
+
+    /**
      * Gets a single expense from a single financial information for authenticated user for their current paycheck
      * @param financialId the ID of the financial record
      * @param expenseId the ID of the expense record
@@ -92,6 +155,24 @@ public class FinancialsController {
         Long userId = Long.valueOf(jwt.getSubject());
 
         return financialsService.findExpenseByID(financialId, expenseId, userId);
+    }
+
+    /**
+     * Patches an expense's information
+     * @param financialId the ID of the financial record
+     * @param expenseId the ID of the expense record
+     * @param jwt user authentication principal
+     * @param request patch request
+     * @return An updated expense response
+     */
+    @PatchMapping("/{financialId}/expenses/{expenseId}")
+    public ExpenseResponse patchExpense(@PathVariable Long financialId,
+                                        @PathVariable Long expenseId,
+                                        @AuthenticationPrincipal Jwt jwt,
+                                        @Valid @RequestBody ExpensePatchRequest request){
+        Long userId = Long.valueOf(jwt.getSubject());
+
+        return financialsService.patchExpense(financialId, expenseId, userId, request);
     }
 
     /**
