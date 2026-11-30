@@ -271,7 +271,7 @@ export default function HomePage() {
                );
             setExpenses(results.flat());
             } catch(err){
-                setError('Unable to connect to server. Please try again.')
+                setError('Unable to retrieve your expenses.')
             }
         }
 
