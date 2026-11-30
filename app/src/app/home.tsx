@@ -4,12 +4,42 @@ import { useRouter } from "expo-router";
 
 import * as SecureStore from "expo-secure-store";
 
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'android' ? 'http://10.0.2.2:8080': 'http://localhost:8080');
+
 type User = {
     id: number;
     email: string;
     displayName: string;
     role: string;
 };
+
+type Category = {
+    id: number;
+    name: string;
+    is_active: boolean;
+    createdByUserId: number | null;
+};
+
+type Paycheck = {
+    id: number;
+    paycheckAmount: number;
+    savingsPercent: number;
+    userId: number;
+};
+
+type Financials = {
+    id: number;
+    paycheckId: number;
+    categoryId: number;
+    setAmount: number;
+};
+
+type Expense = {
+    id: number;
+    financialId: number;
+    amount: number;
+    description: string;
+}
 
 // This is a function from Ann's original sign out button
 async function clearSession() {
@@ -42,18 +72,52 @@ export default function HomePage() {
     const router = useRouter();
     const [user, setUser] = useState<User | null>(null);
     const [checkAuthorization, setCheckAuthorization] = useState(true);
+    const [categories, setCategories] = useState<Category[]>([]);
+    const [paycheck, setPaycheck] = useState<Paycheck | null>(null);
+    const [financials, setFinancials] = useState<Financials[]>([]);
+    const [expenses, setExpenses] = useState<Expense[]>([]);
+    const [error, setError] = useState('');
 
     // This should check to make sure the user is logged in and redirect them to the sign in if not
     useEffect(() => {
         async function checkAuth() {
-            const token = await getToken();
-            if(!token){
+            try{
+                setError('');
+                const token = await getToken();
+                // If there's no token
+                if(!token){
+                    setError('You must be signed in.')
+                    router.replace('/');
+                    return;
+                }
+                const savedUser = await getUser();
+                // If there's no user
+                if(!savedUser){
+                    setError('You must have a valid profile.')
+                     router.replace('/');
+                     return;
+                }
+                setUser(savedUser);
+
+                // Loads the information for the homepage
+                const [_, savedPaycheck] = await Promise.all([
+                    fetchCategories(),
+                    fetchPaycheck(),
+                ]);
+
+                if (savedPaycheck) {
+                    const savedFinancial = await fetchFinancials();
+
+                    if (savedFinancial){
+                        await fetchExpenses(savedFinancial);
+                    }
+                }
+
+                setCheckAuthorization(false);
+            } catch(err){
+                setError('Unable to verify session.');
                 router.replace('/');
-                return;
             }
-        const savedUser = await getUser();
-        setUser(savedUser);
-        setCheckAuthorization(false);
         }
         checkAuth();
     }, []);
@@ -67,15 +131,269 @@ export default function HomePage() {
 
     // This brings the user to the profile screen when one is made
     const goToProfile = async () => {
-        await clearSession();
         //router.replace('/pageName');
     };
 
+    // This gets the categories
+    async function fetchCategories(){
+        try{
+            const token = await getToken();
+            if(!token){
+                router.replace('/');
+                return;
+            }
+
+            const response = await fetch(
+              `${API_URL}/api/v1/categories?activeOnly=true&size=100`,
+             {
+                headers: {
+                    Authorization: `Bearer ${token}`,
+                },
+             }
+            );
+
+            if(!response.ok){
+                throw new Error('Failed to retrieve categories.');
+            }
+
+            const data = await response.json();
+            setCategories(data.content);
+        } catch(err){
+            setError('Unable to load categories.');
+        }
+    }
+
+    // Fetches the paycheck for the financial information, and checks if there is a paycheck at all
+    async function fetchPaycheck(): Promise<Paycheck | null>{
+        try{
+            const token = await getToken();
+            if(!token){
+                router.replace('/');
+                return null;
+            }
+
+            const response = await fetch(
+                `${API_URL}/api/v1/user/me/paycheck`,
+                {
+                    method: 'GET',
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                }
+            );
+
+            if(response.status === 401){
+                setError('Your session has expired. Please sign in again.');
+                router.replace('/');
+                return null;
+            }
+
+            if(response.status === 404){
+                setError('No paycheck available, please enter in your paycheck information.');
+                router.replace('/landing');
+                return null;
+            }
+
+            if(!response.ok){
+                setError('Unable to retrieve your paycheck.');
+                return null;
+            }
+            const data = await response.json();
+            setPaycheck(data);
+            return data;
+        } catch(err){
+            setError('Unable to connect to server. Please try again.');
+            return null;
+        }
+    }
+
+    // Fetches the financial information from the paycheck
+    async function fetchFinancials(): Promise<Financials[] | null>{
+        try{
+           const token = await getToken();
+           if(!token){
+               router.replace('/');
+               return null;
+           }
+
+           const response = await fetch(
+                `${API_URL}/api/v1/user/me/paycheck/financials`,
+                {
+                    method: 'GET',
+                    headers: {
+                        Authorization: `Bearer ${token}`
+                    }
+                }
+           );
+
+            if(!response.ok){
+                setError('Unable to retrieve your financials.');
+                return null;
+            }
+
+            const data = await response.json();
+            setFinancials(data);
+            return data;
+        } catch(err){
+            setError('Unable to connect to server. Please try again.');
+            return null;
+        }
+    }
+
+    // Fetches the expense information from the financials
+        async function fetchExpenses(financialsToLoad: Financials[]){
+            try{
+               const token = await getToken();
+               if(!token){
+                   router.replace('/');
+                   return;
+               }
+
+               const results = await Promise.all(
+                   financialsToLoad.map(async(financial) => {
+                        const response = await fetch(
+                            `${API_URL}/api/v1/user/me/paycheck/financials/${financial.id}/expenses`,
+                            {
+                                method: 'GET',
+                                headers: {
+                                    Authorization: `Bearer ${token}`
+                                }
+                            }
+                        );
+
+                        if(!response.ok){
+                            throw new Error('Unable to retrieve your expenses.');
+                        }
+
+                        const data: Expense[] = await response.json();
+                        return data;
+                   })
+               );
+            setExpenses(results.flat());
+            } catch(err){
+                setError('Unable to connect to server. Please try again.')
+            }
+        }
+
+    // This basically makes sure the only financials we use and show are ones in active categories
+    const activeFinancials = financials.filter((financial) =>
+        categories.some((category) =>
+            category.id === financial.categoryId
+        )
+    );
+
+    // This should give the category names for each financial allocation
+    function getCategoryName(categoryId: number){
+        const category = categories.find(
+            (category) => category.id === categoryId
+        );
+
+        return category ? category.name : 'Unknown Category';
+    }
+
+    // Finds the amount of money saved in a paycheck
+    const savingsAmount = paycheck
+        ? paycheck.paycheckAmount * (paycheck.savingsPercent / 100)
+        : 0;
+
+    // Finds remaining budget after savings
+    const availableBudget = paycheck
+        ? paycheck.paycheckAmount - savingsAmount
+        : 0;
+
+    // Finds total amount in each financial allocation
+    const totalFinancials = activeFinancials.reduce(
+        (total, financial) => total + financial.setAmount,
+        0
+    );
+    // Subtracts that total amount from the budget
+    const remainingBudget = availableBudget - totalFinancials;
+
     return(
         <ScrollView style={styles.screen} contentContainerStyle={[styles.container]} keyboardShouldPersistTaps="handled">
-            {user && (<Text> Welcome {user.displayName}!</Text>)}
+        {checkAuthorization ? (
+            <Text> Loading your budget... </Text>
+        ) : (
+            <>
+            {error !== '' && (
+                <Text>Error: {error}</Text>
+            )}
+            {user && (
+                <Text>
+                    Welcome {user.displayName}!
+                </Text>
+            )}
+            {paycheck && (
+                <Text>
+                    Your current paycheck is ${paycheck.paycheckAmount.toFixed(2)} and your current savings percentage is {paycheck.savingsPercent}%.
+                </Text>
+            )}
+
+            <Text>
+                Your budget after savings is ${availableBudget.toFixed(2)}.
+                You're planning to put ${savingsAmount.toFixed(2)} into savings.
+            </Text>
+            {/* I want to put 2 buttons or inputs that let the user change their paycheck or savings amount if they made a mistake */}
+
+            <Text>
+                After your current inputted financial allocations, your budget remains at: ${remainingBudget.toFixed(2)}
+            </Text>
+
+            {/* I think I would also like the user to be able to put specific expenses for each financial category
+             For each financials, I'd like them to be the kind of "budget allocation"
+             And then for each expense in those financials, it would be the amount actually spent in that category
+             - Need buttons that allow user to change those financial allocations
+             - Need buttons that allow user to delete or change an allocation or expense
+             - I would need a way to validate it all too probably, to make sure we don't go beyond the paycheck amount?
+             I feel like I'm missing something but I can't figure it out.*/}
+
+            <Text>
+                Your total budgeted finances are: ${totalFinancials.toFixed(2)}.
+                Your largest spending category is (name of category)
+            </Text>
+            <Text> Your current financial allocations and expenses for each spending category are: </Text>
+            {activeFinancials.map((financial) => {
+                const categoryExpenses = expenses.filter(
+                    (expense) => expense.financialId === financial.id
+                );
+                return(
+                    <View key={financial.id}>
+                        <Text>
+                            {getCategoryName(financial.categoryId)}
+                        </Text>
+
+                        <Text>
+                            Budget: ${financial.setAmount.toFixed(2)}
+                        </Text>
+
+                        {/* Note: will need a way to output "no expenses" if there is no expenses (followed by a way to add one)
+                            Because the landing page does not set any expenses
+                            That means I'll also need to set up the create routes for expenses sigh...*/}
+                        {categoryExpenses.length === 0 ? (
+                            <Text>
+                                No expenses recorded yet.
+                            </Text>
+                        ) : (
+                            categoryExpenses.map((expense) =>(
+                                <View key={expense.id}>
+                                    <Text>
+                                        {expense.description}
+                                    </Text>
+                                    <Text>
+                                        ${expense.amount.toFixed(2)}
+                                    </Text>
+                                </View>
+                            ))
+                        )}
+                    </View>
+                );
+            })}
+
+
             <Button title = "Sign Out" onPress = {signOut}/>
             <Button title = "Edit Profile" onPress = {goToProfile}/>
+            </>
+        )}
         </ScrollView>
     );
 }
