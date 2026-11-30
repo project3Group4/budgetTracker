@@ -339,13 +339,9 @@ export default function HomePage() {
                 After your current inputted financial allocations, your budget remains at: ${remainingBudget.toFixed(2)}
             </Text>
 
-            {/* I think I would also like the user to be able to put specific expenses for each financial category
-             For each financials, I'd like them to be the kind of "budget allocation"
-             And then for each expense in those financials, it would be the amount actually spent in that category
-             - Need buttons that allow user to change those financial allocations
+            {/* - Need buttons that allow user to change those financial allocations
              - Need buttons that allow user to delete or change an allocation or expense
-             - I would need a way to validate it all too probably, to make sure we don't go beyond the paycheck amount?
-             I feel like I'm missing something but I can't figure it out.*/}
+             - I would need a way to validate it all too probably, to make sure we don't go beyond the paycheck amount?*/}
 
             <Text>
                 Your total budgeted finances are: ${totalFinancials.toFixed(2)}.
@@ -366,9 +362,6 @@ export default function HomePage() {
                             Budget: ${financial.setAmount.toFixed(2)}
                         </Text>
 
-                        {/* Note: will need a way to output "no expenses" if there is no expenses (followed by a way to add one)
-                            Because the landing page does not set any expenses
-                            That means I'll also need to set up the create routes for expenses sigh...*/}
                         {categoryExpenses.length === 0 ? (
                             <Text>
                                 No expenses recorded yet.
