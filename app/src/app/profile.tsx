@@ -1,9 +1,223 @@
-import React from 'react'
+import { useEffect, useState } from "react";
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import * as SecureStore from "expo-secure-store";
 
-function ProfilePage(){
-    return (
-        <div>Profile Page</div>
-    )
+const API_URL =
+  process.env.EXPO_PUBLIC_API_URL ??
+  (Platform.OS === "android"
+    ? "http://10.0.2.2:8080"
+    : "http://localhost:8080");
+
+type User = {
+  id: number;
+  email: string;
+  displayName: string;
+  role: string;
+};
+
+async function getToken(): Promise<string | null> {
+  if (Platform.OS === "web") {
+    return localStorage.getItem("app_jwt");
+  }
+
+  return SecureStore.getItemAsync("app_jwt");
 }
 
-export default ProfilePage
+export default function ProfilePage() {
+  const [user, setUser] = useState<User | null>(null);
+  const [displayName, setDisplayName] = useState("");
+  const [message, setMessage] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    loadProfile();
+  }, []);
+
+  async function loadProfile() {
+    try {
+      const token = await getToken();
+
+      if (!token) {
+        setMessage("You must be signed in.");
+        return;
+      }
+
+      const response = await fetch(`${API_URL}/api/v1/user/me`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        setMessage("Unable to load your profile.");
+        return;
+      }
+
+      const data: User = await response.json();
+
+      setUser(data);
+      setDisplayName(data.displayName);
+    } catch {
+      setMessage("Unable to connect to the server.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function saveDisplayName() {
+    if (displayName.trim() === "") {
+      setMessage("Display name cannot be blank.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setMessage("");
+
+      const token = await getToken();
+
+      if (!token) {
+        setMessage("You must be signed in.");
+        return;
+      }
+
+      const response = await fetch(`${API_URL}/api/v1/user/me`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          displayName: displayName.trim(),
+        }),
+      });
+
+      if (!response.ok) {
+        setMessage("Unable to update your display name.");
+        return;
+      }
+
+      const updatedUser: User = await response.json();
+
+      setUser(updatedUser);
+      setDisplayName(updatedUser.displayName);
+      setMessage("Display name updated successfully.");
+    } catch {
+      setMessage("Unable to connect to the server.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <Text>Loading profile...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView contentContainerStyle={styles.container}>
+      <View style={styles.card}>
+        <Text style={styles.title}>Profile</Text>
+
+        <Text style={styles.label}>Display Name</Text>
+
+        <TextInput
+          style={styles.input}
+          value={displayName}
+          onChangeText={setDisplayName}
+          placeholder="Enter your display name"
+        />
+
+        <Pressable
+          style={styles.button}
+          onPress={saveDisplayName}
+          disabled={saving}
+        >
+          <Text style={styles.buttonText}>
+            {saving ? "Saving..." : "Save Changes"}
+          </Text>
+        </Pressable>
+
+        {user && (
+          <>
+            <Text style={styles.info}>Email: {user.email}</Text>
+            <Text style={styles.info}>Role: {user.role}</Text>
+          </>
+        )}
+
+        {message !== "" && <Text style={styles.message}>{message}</Text>}
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flexGrow: 1,
+    padding: 24,
+    justifyContent: "center",
+    backgroundColor: "#F1F5F9",
+  },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  card: {
+    width: "100%",
+    maxWidth: 550,
+    alignSelf: "center",
+    padding: 24,
+    borderRadius: 20,
+    backgroundColor: "#FFFFFF",
+  },
+  title: {
+    fontSize: 30,
+    fontWeight: "bold",
+    color: "#172E29",
+    marginBottom: 24,
+  },
+  label: {
+    fontSize: 16,
+    fontWeight: "600",
+    marginBottom: 8,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#CBD5E1",
+    borderRadius: 10,
+    padding: 12,
+    fontSize: 16,
+    marginBottom: 16,
+  },
+  button: {
+    backgroundColor: "#256B53",
+    padding: 14,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  buttonText: {
+    color: "#FFFFFF",
+    fontWeight: "bold",
+  },
+  info: {
+    marginTop: 20,
+    color: "#475569",
+  },
+  message: {
+    marginTop: 20,
+    color: "#256B53",
+  },
+});
