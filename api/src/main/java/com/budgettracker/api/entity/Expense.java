@@ -48,4 +48,15 @@ public class Expense {
         this.amount = amount;
         this.description = description;
     }
+
+    /**
+     * Allows the expense to be updated
+     * @param amount BigDecimal
+     * @param description String
+     */
+    public void updateExpense(BigDecimal amount,
+                              String description){
+        this.amount = amount;
+        this.description = description;
+    }
 }
