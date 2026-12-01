@@ -7,6 +7,10 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
+/**
+ * Patch request for financials entity
+ * @param setAmount BigDecimal Not Null
+ */
 public record FinancialsPatchRequest(
         @NotNull
         @DecimalMin("0.00")

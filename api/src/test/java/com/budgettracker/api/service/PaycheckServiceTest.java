@@ -3,6 +3,7 @@ package com.budgettracker.api.service;
 import com.budgettracker.api.dto.PaycheckPatchRequest;
 import com.budgettracker.api.dto.PaycheckRequest;
 import com.budgettracker.api.dto.PaycheckResponse;
+import com.budgettracker.api.entity.Financials;
 import com.budgettracker.api.entity.Paycheck;
 import com.budgettracker.api.entity.User;
 import com.budgettracker.api.entity.Role;
@@ -19,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -256,15 +258,25 @@ class PaycheckServiceTest {
         verify(paycheckRepository).save(result);
     }
 
+    // Real paycheck whose financials list is controlled by the test (for testing patch paycheck)
+    private Paycheck paycheckWith(String amount, String savingsPercent, Financials... allocations) {
+        User user = new User("test@example.com", "Test User", Role.USER);
+        Paycheck paycheck = spy(new Paycheck(
+                user, new BigDecimal(amount), new BigDecimal(savingsPercent)));
+        doReturn(List.of(allocations)).when(paycheck).getFinancials();
+        return paycheck;
+    }
+
+    // helper for testing patch paycheck
+    private Financials allocation(String amount) {
+        Financials financial = mock(Financials.class);
+        when(financial.getSetAmount()).thenReturn(new BigDecimal(amount));
+        return financial;
+    }
+
     @Test
     void patchPaycheckUpdatesBothFields() {
-        User user = new User("test@example.com", "Test User", Role.USER);
-
-        Paycheck existingPaycheck = new Paycheck(
-                user,
-                new BigDecimal("2500.00"),
-                new BigDecimal("10.00")
-        );
+        Paycheck existingPaycheck = paycheckWith("2500.00", "10.00");
 
         PaycheckPatchRequest request = new PaycheckPatchRequest(
                 new BigDecimal("3000.00"),
@@ -284,13 +296,7 @@ class PaycheckServiceTest {
 
     @Test
     void patchPaycheckUpdatesWhenOnlyOneUpdate() {
-        User user = new User("test@example.com", "Test User", Role.USER);
-
-        Paycheck existingPaycheck = new Paycheck(
-                user,
-                new BigDecimal("2500.00"),
-                new BigDecimal("10.00")
-        );
+        Paycheck existingPaycheck = paycheckWith("2500.00", "10.00");
 
         PaycheckPatchRequest request = new PaycheckPatchRequest(
                 new BigDecimal("3000.00"),
@@ -340,4 +346,50 @@ class PaycheckServiceTest {
 
         verify(paycheckRepository).findByUserId(1L);
     }
+
+    @Test
+    void patchPaycheckFailsWhenLoweredAmountDropsBelowAllocations() {
+        Financials allocation = allocation("1000.00");
+        Paycheck existingPaycheck = paycheckWith("2000.00", "10.00", allocation);
+
+        PaycheckPatchRequest request = new PaycheckPatchRequest(new BigDecimal("1000.00"), null);
+
+        when(paycheckRepository.findByUserId(1L))
+                .thenReturn(Optional.of(existingPaycheck));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> paycheckService.patchPaycheck(1L, request)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+
+        verify(existingPaycheck, never())
+                .updatePaycheck(any(BigDecimal.class), any(BigDecimal.class));
+        assertEquals(new BigDecimal("2000.00"), existingPaycheck.getPaycheckAmount());
+        assertEquals(new BigDecimal("10.00"), existingPaycheck.getSavingsPercent());
+    }
+
+    @Test
+    void patchPaycheckFailsWhenRaisedSavingsPercentDropsBelowAllocations() {
+        Financials allocation = allocation("1500.00");
+        Paycheck existingPaycheck = paycheckWith("2000.00", "10.00", allocation);
+
+        PaycheckPatchRequest request = new PaycheckPatchRequest(null, new BigDecimal("30.00"));
+
+        when(paycheckRepository.findByUserId(1L))
+                .thenReturn(Optional.of(existingPaycheck));
+
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
+                () -> paycheckService.patchPaycheck(1L, request)
+        );
+
+        assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
+
+        verify(existingPaycheck, never())
+                .updatePaycheck(any(BigDecimal.class), any(BigDecimal.class));
+        assertEquals(new BigDecimal("10.00"), existingPaycheck.getSavingsPercent());
+    }
+
 }

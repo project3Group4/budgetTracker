@@ -7,6 +7,11 @@ import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 
+/**
+ * Request class for the expense entity
+ * @param amount BigDecimal Not Null
+ * @param description String
+ */
 public record ExpenseRequest(
         @NotNull
         @DecimalMin("0.00")

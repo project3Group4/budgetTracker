@@ -3,6 +3,7 @@ package com.budgettracker.api.service;
 import com.budgettracker.api.dto.PaycheckPatchRequest;
 import com.budgettracker.api.dto.PaycheckRequest;
 import com.budgettracker.api.dto.PaycheckResponse;
+import com.budgettracker.api.entity.Financials;
 import com.budgettracker.api.entity.Paycheck;
 import com.budgettracker.api.entity.User;
 import com.budgettracker.api.repository.PaycheckRepository;
@@ -14,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
 
 import jakarta.validation.Valid;
 
@@ -93,6 +96,23 @@ public class PaycheckService {
                 ? request.paycheckAmount() : paycheck.getPaycheckAmount();
         BigDecimal savingsPercent = request.savingsPercent() != null
                 ? request.savingsPercent() : paycheck.getSavingsPercent();
+
+        BigDecimal savingsAmount = paycheckAmount.multiply(savingsPercent).divide(new BigDecimal("100"),
+                2, RoundingMode.HALF_UP);
+        BigDecimal availableAmount = paycheckAmount.subtract(savingsAmount);
+        BigDecimal totalAllocations = BigDecimal.ZERO;
+
+        List<Financials> financials = paycheck.getFinancials();
+
+        for (Financials financial : financials) {
+            totalAllocations = totalAllocations.add(financial.getSetAmount());
+        }
+
+        if (totalAllocations.compareTo(availableAmount) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Paycheck changes would leave less available " +
+                    "than current financial allocations.");
+        }
+
         paycheck.updatePaycheck(paycheckAmount, savingsPercent);
 
         return new PaycheckResponse(

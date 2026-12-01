@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -80,11 +81,31 @@ public class FinancialsService{
     @Transactional
     public FinancialsResponse createFinancial(Long userId, @Valid @RequestBody FinancialsRequest request){
         Paycheck paycheck = paycheckService.findPaycheck(userId);
-        List<Financials> financials = financialsRepository.findByPaycheckId(paycheck.getId());
 
         if(financialsRepository.findByPaycheckIdAndCategoryId(paycheck.getId(), request.categoryId()).isPresent()){
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Cannot post a new financial allocation in a category with an existing financial allocation.");
+        }
+
+        BigDecimal paycheckAmount = paycheck.getPaycheckAmount();
+        BigDecimal savingsPercent = paycheck.getSavingsPercent();
+        BigDecimal savingsAmount = paycheckAmount.multiply(savingsPercent).divide(new BigDecimal("100"),
+                2, RoundingMode.HALF_UP);
+
+        BigDecimal availableAmount = paycheckAmount.subtract(savingsAmount);
+        BigDecimal totalAllocations = BigDecimal.ZERO;
+
+        List<Financials> financials = financialsRepository.findByPaycheckId(paycheck.getId());
+
+        for (Financials financial : financials) {
+            totalAllocations = totalAllocations.add(financial.getSetAmount());
+        }
+
+        totalAllocations = totalAllocations.add(request.setAmount());
+
+        if (totalAllocations.compareTo(availableAmount) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Financial allocation cannot " +
+                    "exceed available paycheck amount after savings");
         }
 
         Financials financial = new Financials(
@@ -121,12 +142,52 @@ public class FinancialsService{
                     "At least one field must be provided.");
         }
 
-        Financials financial = findOwned(financialId, userId);
+        Financials updatedFinancial = findOwned(financialId, userId);
 
         BigDecimal setAmount = request.setAmount();
-        financial.updateSetAmount(setAmount);
 
-        return FinancialsResponse.from(financial);
+        Paycheck paycheck = updatedFinancial.getPaycheck();
+
+        // Checking to make sure financial allocation doesn't go above paycheck amount
+        BigDecimal paycheckAmount = paycheck.getPaycheckAmount();
+        BigDecimal savingsPercent = paycheck.getSavingsPercent();
+        BigDecimal savingsAmount = paycheckAmount.multiply(savingsPercent).divide(new BigDecimal("100"),
+                2, RoundingMode.HALF_UP);
+
+        BigDecimal availableAmount = paycheckAmount.subtract(savingsAmount);
+        BigDecimal totalAllocations = BigDecimal.ZERO;
+
+        List<Financials> financials = financialsRepository.findByPaycheckId(paycheck.getId());
+
+        for (Financials financial : financials) {
+            if(financial.getId().equals(updatedFinancial.getId())){
+                totalAllocations = totalAllocations.add(setAmount);
+            } else{
+                totalAllocations = totalAllocations.add(financial.getSetAmount());
+            }
+        }
+
+        if (totalAllocations.compareTo(availableAmount) > 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Financial allocation cannot " +
+                    "exceed available paycheck amount after savings");
+        }
+
+        // Checking to make sure financial allocation doesn't go below it's expense amount
+        BigDecimal totalExpenses = BigDecimal.ZERO;
+        List<Expense> expenses = updatedFinancial.getExpenses();
+
+        for(Expense expense : expenses){
+            totalExpenses = totalExpenses.add(expense.getAmount());
+        }
+
+        if (totalExpenses.compareTo(setAmount) > 0){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Financial allocation cannot " +
+                    "go below existing total expenses.");
+        }
+
+        updatedFinancial.updateSetAmount(setAmount);
+
+        return FinancialsResponse.from(updatedFinancial);
     }
 
     /**
@@ -174,13 +235,25 @@ public class FinancialsService{
     public ExpenseResponse createExpense(Long financialId, Long userId, @Valid @RequestBody ExpenseRequest request){
         Financials financial = findOwned(financialId, userId);
 
-        Expense expense = new Expense(
+        BigDecimal totalExpenses = BigDecimal.ZERO;
+        List<Expense> expenses = financial.getExpenses();
+
+        for(Expense expense : expenses){
+            totalExpenses = totalExpenses.add(expense.getAmount());
+        }
+        totalExpenses = totalExpenses.add(request.amount());
+
+        if (totalExpenses.compareTo(financial.getSetAmount()) > 0){
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Total expenses cannot exceed the financial allocation");
+        }
+
+        Expense newExpense = new Expense(
                 financial,
                 request.amount(),
                 request.description()
         );
 
-        return ExpenseResponse.from(expenseRepository.save(expense));
+        return ExpenseResponse.from(expenseRepository.save(newExpense));
     }
 
     /**
@@ -216,18 +289,36 @@ public class FinancialsService{
         }
 
         Financials financial = findOwned(financialId, userId);
-        Expense expense = expenseRepository
+        Expense updatedExpense = expenseRepository
                 .findByIdAndFinancialId(expenseId, financial.getId())
                 .orElseThrow(() ->
                         new ResponseStatusException(HttpStatus.NOT_FOUND, "Expense not found"));
 
         BigDecimal amount = request.amount() != null
-                ? request.amount() : expense.getAmount();
+                ? request.amount() : updatedExpense.getAmount();
         String description = request.description() != null
-                ? request.description() : expense.getDescription();
-        expense.updateExpense(amount, description);
+                ? request.description() : updatedExpense.getDescription();
 
-        return ExpenseResponse.from(expense);
+        if(request.amount() != null){
+            BigDecimal totalExpenses = BigDecimal.ZERO;
+            List<Expense> expenses = financial.getExpenses();
+
+            for(Expense expense : expenses){
+                if(expense.getId().equals(updatedExpense.getId())){
+                    totalExpenses = totalExpenses.add(amount);
+                } else{
+                    totalExpenses = totalExpenses.add(expense.getAmount());
+                }
+            }
+
+            if (totalExpenses.compareTo(financial.getSetAmount()) > 0){
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Total expenses cannot exceed the financial allocation");
+            }
+        }
+
+        updatedExpense.updateExpense(amount, description);
+
+        return ExpenseResponse.from(updatedExpense);
     }
 
     /**

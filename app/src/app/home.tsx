@@ -541,7 +541,7 @@ export default function HomePage() {
 
             // excludes existing expenses and gets remaining amount for this expense
             const otherExpenses = expenses.filter((expense) => expense.financialId === financialId && expense.id !== expenseId);
-            const totalOtherExpenses = otherExpenses.reduce((total, expenses) => total + expense.amount, 0);
+            const totalOtherExpenses = otherExpenses.reduce((total, expense) => total + expense.amount, 0);
             const remainingForThisExpense = financial.setAmount - totalOtherExpenses;
 
             if(amount > remainingForThisExpense){

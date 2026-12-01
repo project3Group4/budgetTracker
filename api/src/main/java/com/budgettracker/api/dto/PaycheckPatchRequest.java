@@ -6,6 +6,11 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
 
+/**
+ * Patch request class for paycheck entity
+ * @param paycheckAmount BigDecimal
+ * @param savingsPercent BigDecimal
+ */
 public record PaycheckPatchRequest(
         @DecimalMin(value = "0.00")
         @Digits(integer = 10, fraction = 2)
