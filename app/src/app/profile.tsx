@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   Platform,
@@ -118,6 +119,12 @@ export default function ProfilePage() {
     }
   }
 
+  const router = useRouter();
+
+  const goToHome = () => {
+      router.push("/home");
+  };
+
   if (loading) {
     return (
       <View style={styles.center}>
@@ -158,6 +165,15 @@ export default function ProfilePage() {
         )}
 
         {message !== "" && <Text style={styles.message}>{message}</Text>}
+
+        <Pressable 
+          style={styles.button}
+          onPress={goToHome}
+          disabled={saving}>
+          <Text style={styles.buttonText}>
+            Home
+          </Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
