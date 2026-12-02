@@ -57,6 +57,12 @@ export default function ProfilePage() {
     loadProfile();
   }, []);
 
+  useEffect(() => {
+  if (user?.role === "ADMIN") {
+    loadCategories();
+  }
+}, [user]);
+
   async function loadProfile() {
     try {
       const token = await getToken();
@@ -187,7 +193,7 @@ export default function ProfilePage() {
       const response = await fetch(`${API_URL}/api/v1/categories`, {
         method: "POST",
         headers: {
-          "Content Type": "application/json",
+          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
@@ -300,6 +306,60 @@ export default function ProfilePage() {
           </>
         )}
 
+        {user?.role === "ADMIN" && (
+          <View style={styles.adminSection}>
+            <Text style={styles.sectionTitle}>Category Management</Text>
+
+            <TextInput
+              style={styles.input}
+              value={categoryName}
+              onChangeText={setCategoryName}
+              placeholder="New category name"
+            />
+
+            <Pressable
+              style={styles.button}
+              onPress={createCategory}
+              disabled={creatingCategory}
+            >
+              <Text style={styles.buttonText}>
+                {creatingCategory ? "Creating..." : "Create Category"}
+              </Text>
+            </Pressable>
+
+            {categoryLoading ? (
+              <Text style={styles.info}>Loading categories...</Text>
+            ) : (
+              categories.map((category) => (
+                <View key={category.id} style={styles.categoryRow}>
+                  <View>
+                    <Text style={styles.categoryName}>{category.name}</Text>
+                    <Text style={styles.categoryStatus}>
+                      {category.is_active ? "Active" : "Inactive"}
+                    </Text>
+                  </View>
+
+                  {category.is_active && (
+                    <Pressable
+                      style={styles.deactivateButton}
+                      onPress={() => deactivateCategory(category.id)}
+                    >
+                      <Text style={styles.deactivateButtonText}>
+                        Deactivate
+                      </Text>
+                    </Pressable>
+                  )}
+                </View>
+              ))
+            )}
+
+            {categoryMessage !== "" && (
+              <Text style={styles.message}>{categoryMessage}</Text>
+            )}
+          </View>
+        )}
+
+
 
         {message !== "" && <Text style={styles.message}>{message}</Text>}
 
@@ -373,4 +433,49 @@ const styles = StyleSheet.create({
     marginTop: 20,
     color: "#256B53",
   },
+  adminSection: {
+  marginTop: 30,
+  paddingTop: 20,
+  borderTopWidth: 1,
+  borderTopColor: "#E2E8F0",
+},
+
+sectionTitle: {
+  fontSize: 22,
+  fontWeight: "bold",
+  color: "#172E29",
+  marginBottom: 16,
+},
+
+categoryRow: {
+  flexDirection: "row",
+  justifyContent: "space-between",
+  alignItems: "center",
+  paddingVertical: 14,
+  borderBottomWidth: 1,
+  borderBottomColor: "#E2E8F0",
+},
+
+categoryName: {
+  fontSize: 16,
+  fontWeight: "600",
+  color: "#172E29",
+},
+
+categoryStatus: {
+  marginTop: 4,
+  color: "#64748B",
+},
+
+deactivateButton: {
+  backgroundColor: "#B91C1C",
+  paddingHorizontal: 12,
+  paddingVertical: 8,
+  borderRadius: 8,
+},
+
+deactivateButtonText: {
+  color: "#FFFFFF",
+  fontWeight: "bold",
+},
 });
