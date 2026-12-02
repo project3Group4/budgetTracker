@@ -1,4 +1,4 @@
-packaget com.budgettracker.api.service;
+package com.budgettracker.api.service;
 
 import com.budgettracker.api.entity.Category;
 import com.budgettracker.api.entity.Identity;
@@ -15,7 +15,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.serve.ResponseStatusException;
+import org.springframework.web.server.ResponseStatusException;
 
 
 /**
@@ -37,9 +37,9 @@ public class UserService {
      * @param categoryRepository category repository
      */
     public UserService(
-            UserRepository userRepository;
-            IdentityRepository identityRepository;
-            PaycheckRepository paycheckRepository;
+            UserRepository userRepository,
+            IdentityRepository identityRepository,
+            PaycheckRepository paycheckRepository,
             CategoryRepository categoryRepository) {
         this.userRepository = userRepository;
         this.identityRepository = identityRepository;
@@ -54,7 +54,7 @@ public class UserService {
      * @return administrator user
      */
     private User requireAdmin(Long userId) {
-        User user - userRepository.findById(userId).orElseThrow(() -> new ResponseStatusException(
+        User user = userRepository.findById(userId).orElseThrow(() -> new ResponseStatusException(
                 HttpStatus.UNAUTHORIZED, "User not found"));
 
         if (user.getRole() != Role.ADMIN) {
