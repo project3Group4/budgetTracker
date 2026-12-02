@@ -5,10 +5,10 @@ import com.budgettracker.api.repository.UserRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
+import com.budgettracker.api.dto.UpdateUserRequest;
+import jakarta.validation.Valid;
 
 /**
  * Controller for user API routes
@@ -52,11 +52,51 @@ public class UserController {
         );
     }
 
+
+    /**
+     * Response containing a user's profile information.
+     *
+     * @param id user ID
+     * @param email user email address
+     * @param displayName user's display name
+     * @param role user's application role
+     */
     public record UserResponse(
             Long id,
             String email,
             String displayName,
             String role
     ) {
+    }
+
+    /**
+     * Updates the authenticated user's display name.
+     *
+     * @param jwt authenticated user's JWT
+     * @param request updated profile information
+     * @return the updated user's profile information
+     */
+    @PatchMapping("/me")
+    public UserResponse updateMe(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody UpdateUserRequest request
+    ) {
+        Long userId = Long.valueOf(jwt.getSubject());
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "User not found"
+                ));
+
+        user.updateDisplayName(request.displayName().trim());
+        userRepository.save(user);
+
+        return new UserResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getDisplayName(),
+                user.getRole().name()
+        );
     }
 }

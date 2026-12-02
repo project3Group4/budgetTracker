@@ -23,6 +23,8 @@ services:
       container_name: budgettracker-api
       ports:
         - "8080:8080"
+      env_file:
+        - ./api/.env
       environment:
         DB_URL: jdbc:postgresql://db:5432/budgettracker
         DB_USER: budgetuser
