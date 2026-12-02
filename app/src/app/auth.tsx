@@ -13,10 +13,12 @@ import { makeRedirectUri } from "expo-auth-session";
 import * as SecureStore from "expo-secure-store";
 
 const apiUrl =
-  process.env.EXPO_PUBLIC_API_URL ??
-  (Platform.OS === "android"
-    ? "http://10.0.2.2:8080"
-    : "http://localhost:8080");
+  Platform.OS === "android"
+    ? process.env.EXPO_PUBLIC_ANDROID_API_URL ??
+      "http://10.0.2.2:8080"
+    : process.env.EXPO_PUBLIC_API_URL ??
+      "http://localhost:8080";
+
 
 type AuthProvider = "github" | "google";
 
