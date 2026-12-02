@@ -43,6 +43,7 @@ async function getToken(): Promise<string | null> {
 export default function ProfilePage() {
   const [user, setUser] = useState<User | null>(null);
   const [displayName, setDisplayName] = useState("");
+  const [savedDisplayName, setSavedDisplayName] = useState("");
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -87,6 +88,7 @@ export default function ProfilePage() {
 
       setUser(data);
       setDisplayName(data.displayName);
+      setSavedDisplayName(data.displayName);
     } catch {
       setMessage("Unable to connect to the server.");
     } finally {
@@ -131,12 +133,18 @@ export default function ProfilePage() {
 
       setUser(updatedUser);
       setDisplayName(updatedUser.displayName);
+      setSavedDisplayName(updatedUser.displayName);
       setMessage("Display name updated successfully.");
     } catch {
       setMessage("Unable to connect to the server.");
     } finally {
       setSaving(false);
     }
+  }
+
+  function cancelDisplayNameEdit() {
+    setDisplayName(savedDisplayName);
+    setMessage("");
   }
 
   async function loadCategories() {
@@ -293,15 +301,27 @@ export default function ProfilePage() {
           placeholder="Enter your display name"
         />
 
-        <Pressable
-          style={styles.button}
-          onPress={saveDisplayName}
-          disabled={saving}
-        >
-          <Text style={styles.buttonText}>
-            {saving ? "Saving..." : "Save Changes"}
-          </Text>
-        </Pressable>
+        <View style={styles.buttonRow}>
+          <Pressable
+            style={[styles.button, styles.halfButton]}
+            onPress={saveDisplayName}
+            disabled={saving}
+          >
+            <Text style={styles.buttonText}>
+              {saving ? "Saving..." : "Save Changes"}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            style={[styles.cancelButton, styles.halfButton]}
+            onPress={cancelDisplayNameEdit}
+            disabled={saving}
+          >
+            <Text style={styles.cancelButtonText}>
+              Cancel
+            </Text>
+          </Pressable>
+        </View>
 
         {user && (
           <>
@@ -428,6 +448,24 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 10,
     alignItems: "center",
+  },
+  buttonRow: {
+    flexDirection: "row",
+    gap: 12,
+    marginBottom: 8,
+  },
+  halfButton: {
+    flex: 1,
+  },
+  cancelButton: {
+    backgroundColor: "#CBD5E1",
+    padding: 14,
+    borderRadius: 10,
+    alignItems: "center",
+  },
+  cancelButtonText: {
+    color: "#172E29",
+    fontWeight: "bold",
   },
   buttonText: {
     color: "#FFFFFF",
