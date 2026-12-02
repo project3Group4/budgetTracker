@@ -17,11 +17,19 @@ const API_URL =
     ? "http://10.0.2.2:8080"
     : "http://localhost:8080");
 
+
 type User = {
   id: number;
   email: string;
   displayName: string;
   role: string;
+};
+
+type Category = {
+  id: number;
+  name: string;
+  is_active: boolean;
+  createdByUserId: number | null;
 };
 
 async function getToken(): Promise<string | null> {
@@ -38,6 +46,12 @@ export default function ProfilePage() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoryName, setCategoryName] = useState("");
+  const [categoryMessage, setCategoryMessage] = useState("");
+  const [categoryLoading, setCategoryLoading] = useState(false);
+  const [creatingCategory, setCreatingCategory] = useState(false);
 
   useEffect(() => {
     loadProfile();
@@ -119,6 +133,91 @@ export default function ProfilePage() {
     }
   }
 
+  async function loadCategories() {
+    try {
+      setCategoryLoading(true);
+
+      const token = await getToken();
+
+      if (!token) {
+        setCategoryMessage("You must be signed in.");
+        return;
+      }
+
+      const response = await fetch(
+        `${API_URL}/api/v1/categories?activeOnly=false&size=100`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        setCategoryMessage("Unable to load categories.");
+        return;
+      }
+
+      const data = await response.json();
+      setCategories(data.content);
+    } catch {
+      setCategoryMessage("Unable to connect to the server.");
+    } finally {
+      setCategoryLoading(false);
+    }
+  }
+
+  async function createCategory(){
+    if(categoryName.trim() === ""){
+      setCategoryMessage("Category name cannot be blank.")
+      return;
+    }
+
+    try{
+      setCreatingCategory(true);
+      setCategoryMessage("");
+
+      const token = await getToken();
+
+      if(!token){
+        setCategoryMessage("You must be signed in.")
+        return;
+      }
+
+      const response = await fetch(`${API_URL}/api/v1/categories`, {
+        method: "POST",
+        headers: {
+          "Content Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name: categoryName.trim(),
+          is_active: true,
+        }),
+      });
+
+      if(!response.ok){
+        setCategoryMessage("Unable to create category.");
+        return;
+      }
+
+      const newCategory: Category = await response.json();
+
+      setCategories((previousCategories) => [
+        ...previousCategories,
+        newCategory,
+      ]);
+
+      setCategoryName("");
+      setCategoryMessage("Category created successfully.")
+
+    } catch{
+      setCategoryMessage("Unable to connect to the server.");
+    } finally {
+      setCreatingCategory(false);
+    }
+  }
+
   const router = useRouter();
 
   const goToHome = () => {
@@ -163,6 +262,7 @@ export default function ProfilePage() {
             <Text style={styles.info}>Role: {user.role}</Text>
           </>
         )}
+
 
         {message !== "" && <Text style={styles.message}>{message}</Text>}
 
