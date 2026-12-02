@@ -301,6 +301,8 @@ export default function ProfilePage() {
           placeholder="Enter your display name"
         />
 
+        {message !== "" && <Text style={styles.message}>{message}</Text>}
+
         <View style={styles.buttonRow}>
           <Pressable
             style={[styles.button, styles.halfButton]}
@@ -386,10 +388,6 @@ export default function ProfilePage() {
             )}
           </View>
         )}
-
-
-
-        {message !== "" && <Text style={styles.message}>{message}</Text>}
 
         <Pressable 
           style={styles.button}
