@@ -51,6 +51,16 @@ public class User {
         this.role = (role != null) ? role : Role.USER;
     }
 
+    /**
+     * Updates the user's display name.
+     *
+     * @param displayName the user's new display name
+     */
+    public void updateDisplayName(String displayName) {
+        this.displayName = displayName;
+    }
+
+
     /*
     This changes a role, will need to be uncommented when the API is created
     public void changeRole(Role role){

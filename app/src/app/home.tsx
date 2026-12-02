@@ -142,7 +142,7 @@ export default function HomePage() {
 
     // This brings the user to the profile screen when one is made
     const goToProfile = async () => {
-        //router.replace('/pageName');
+        router.replace('/profile');
     };
 
     // This gets the categories
