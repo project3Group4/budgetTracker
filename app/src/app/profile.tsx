@@ -218,6 +218,43 @@ export default function ProfilePage() {
     }
   }
 
+  async function deactivateCategory(categoryId: number){
+    try{
+
+      const token = await getToken();
+
+      if(!token){
+        setCategoryMessage("You must be signed in.");
+        return;
+      }
+
+      const response = await fetch(
+        `${API_URL}/api/v1/categories/${categoryId}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok){
+        setCategoryMessage("Unable to deactivate category.");
+        return;
+      }
+
+      setCategories((previousCategories) =>
+        previousCategories.map((category) =>
+          category.id === categoryId ? {...category, is_active: false} : category
+        )
+      )
+
+      setCategoryMessage("Category deactivated.");
+    } catch {
+        setCategoryMessage("Unable to connect to the server.");
+    }
+  }
+
   const router = useRouter();
 
   const goToHome = () => {
