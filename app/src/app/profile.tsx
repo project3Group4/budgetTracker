@@ -224,9 +224,9 @@ export default function ProfilePage() {
     }
   }
 
-  async function deactivateCategory(categoryId: number){
+  async function updateCategoryStatus( categoryId: number, isActive: boolean){
     try{
-
+      
       const token = await getToken();
 
       if(!token){
@@ -237,27 +237,31 @@ export default function ProfilePage() {
       const response = await fetch(
         `${API_URL}/api/v1/categories/${categoryId}`,
         {
-          method: "DELETE",
+          method: "PATCH",
           headers: {
+            "Content-Type" : "application/json",
             Authorization: `Bearer ${token}`,
           },
+          body: JSON.stringify({
+            is_active: isActive,
+          }),
         }
       );
 
-      if (!response.ok){
-        setCategoryMessage("Unable to deactivate category.");
+      if(!response.ok){
+        setCategoryMessage("Unable to update category.");
         return;
       }
 
       setCategories((previousCategories) =>
         previousCategories.map((category) =>
-          category.id === categoryId ? {...category, is_active: false} : category
-        )
-      )
+        category.id === categoryId ? {...category, is_active: isActive} : category
+    )
+      );
 
-      setCategoryMessage("Category deactivated.");
+      setCategoryMessage(isActive ? "Category activated." : "Category deactivated.");
     } catch {
-        setCategoryMessage("Unable to connect to the server.");
+      setCategoryMessage("Unable to connect to the server.");
     }
   }
 
@@ -339,16 +343,20 @@ export default function ProfilePage() {
                     </Text>
                   </View>
 
-                  {category.is_active && (
-                    <Pressable
-                      style={styles.deactivateButton}
-                      onPress={() => deactivateCategory(category.id)}
-                    >
-                      <Text style={styles.deactivateButtonText}>
-                        Deactivate
-                      </Text>
-                    </Pressable>
-                  )}
+                  
+                <Pressable style={category.is_active ? styles.deactivateButton : styles.activateButton}
+                  onPress={() =>
+                    updateCategoryStatus(
+                      category.id,
+                      !category.is_active
+                    )
+                  }
+                >
+                  <Text style={styles.deactivateButtonText}>
+                    {category.is_active ? "Deactivate" : "Activate"}
+                  </Text>
+                </Pressable>
+                  
                 </View>
               ))
             )}
@@ -477,5 +485,11 @@ deactivateButton: {
 deactivateButtonText: {
   color: "#FFFFFF",
   fontWeight: "bold",
+},
+activateButton: {
+  backgroundColor: "#256B53",
+  paddingHorizontal: 12,
+  paddingVertical: 8,
+  borderRadius: 8,
 },
 });
