@@ -22,6 +22,8 @@ const redirectUri = makeRedirectUri({
   path: "auth",
 });
 
+console.log("GitHub redirect URI:", redirectUri);
+
 const apiUrl =
   Platform.OS === "android"
     ? process.env.EXPO_PUBLIC_ANDROID_API_URL ??
@@ -312,10 +314,10 @@ export default function HomeScreen() {
 
       setUser(data.user);
       setMessage("Signed in with Google.");
-    } catch {
-      setMessage(
-        "Could not complete Google sign-in."
-      );
+      router.replace("/landing");
+    } catch (error) {
+      console.error("Google Android sign-in error:", error);
+      setMessage("Could not complete Google sign-in.");
     }
   };
 
