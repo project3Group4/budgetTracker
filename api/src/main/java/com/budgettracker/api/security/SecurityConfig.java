@@ -17,7 +17,7 @@ import java.util.List;
 @Configuration
 public class SecurityConfig {
 
-    @Value("${FRONTEND_URL:https://budgettracker-kd20.onrender.com}")
+    @Value("${FRONTEND_URL:https://budgettracker-1-q5n5.onrender.com}")
     private String frontendUrl;
 
     /**

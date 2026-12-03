@@ -8,7 +8,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    @Value("${FRONTEND_URL:https://budgettracker-kd20.onrender.com}")
+    @Value("${FRONTEND_URL:https://budgettracker-1-q5n5.onrender.com}")
     private String frontendUrl;
 
     @Override
