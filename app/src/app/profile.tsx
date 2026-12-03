@@ -134,6 +134,14 @@ export default function ProfilePage() {
       setUser(updatedUser);
       setDisplayName(updatedUser.displayName);
       setSavedDisplayName(updatedUser.displayName);
+
+      // this makes sure the display name is updated when you go back to the homescreen
+      if (Platform.OS === "web") {
+          localStorage.setItem("app_user", JSON.stringify(updatedUser));
+      } else {
+          await SecureStore.setItemAsync("app_user", JSON.stringify(updatedUser));
+      }
+
       setMessage("Display name updated successfully.");
     } catch {
       setMessage("Unable to connect to the server.");

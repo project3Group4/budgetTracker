@@ -14,7 +14,7 @@ export default function RootLayout() {
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AnimatedSplashOverlay />
-      <Stack screenOptions={{headerShown: false}} />
+      <Stack screenOptions={{headerShown: false, contentStyle: { backgroundColor: 'rgba(1,1,1,1.00)' }, }} />
     </ThemeProvider>
   );
 }

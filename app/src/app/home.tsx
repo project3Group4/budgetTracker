@@ -708,16 +708,20 @@ export default function HomePage() {
         {checkAuthorization ? (
             <Text> Loading your budget... </Text>
         ) : (
+            <View style={styles.container}>
             <>
             {error !== '' && (
                 <Text>Error: {error}</Text>
             )}
+            <View style={styles.card}>
             {user && (
-                <Text>
-                    Welcome {user.displayName}!
-                </Text>
+                <View style={styles.center}>
+                    <Text style={styles.title}>
+                        Welcome {user.displayName}!
+                    </Text>
+                </View>
             )}
-            <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={styles.twoButtons}>
                 <Button title = "Sign Out" color="#DC143C"  onPress = {signOut}/>
                 <Button title = "Edit Profile" color="#FFA500" onPress = {goToProfile}/>
             </View>
@@ -882,7 +886,9 @@ export default function HomePage() {
                         </View>
                 );
             })}
+            </View>
             </>
+            </View>
         )}
         </ScrollView>
     );
@@ -899,6 +905,31 @@ const styles = StyleSheet.create({
         backgroundColor: '#F1F5F9',
         flex: 1,
     },
+    center: {
+        flex: 1,
+        alignItems: "center",
+        justifyContent: "center",
+      },
+    twoButtons:{
+        flexDirection: 'row',
+        gap: 10,
+        alignItems: "center",
+        justifyContent: "center",
+      },
+    title: {
+        fontSize: 30,
+        fontWeight: "bold",
+        color: "#172E29",
+        marginBottom: 24,
+      },
+    card: {
+        width: "100%",
+        maxWidth: 550,
+        alignSelf: "center",
+        padding: 24,
+        borderRadius: 20,
+        backgroundColor: "#FFFFFF",
+      },
     rowContainer: {
         flexDirection: 'row',
         gap: 16,
