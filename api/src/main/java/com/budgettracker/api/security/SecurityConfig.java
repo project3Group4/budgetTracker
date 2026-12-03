@@ -16,6 +16,9 @@ import java.util.List;
 @Configuration
 public class SecurityConfig {
 
+    @Value("${FRONTEND_URL:https://budgettracker-kd20.onrender.com}")
+    private String frontendUrl;
+
     /**
      * sets api access rules so users sign in through our api and use login tokens.
      */
@@ -48,7 +51,7 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of(frontendurl, "http://localhost:8081")
+                List.of(frontendUrl, "http://localhost:8081")
         );
         configuration.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
