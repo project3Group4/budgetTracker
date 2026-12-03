@@ -23,6 +23,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/user/me/paycheck/financials")
+@CrossOrigin(origins = "https://budgettracker-kd20.onrender.com")
 public class FinancialsController {
     private final FinancialsService financialsService;
 
