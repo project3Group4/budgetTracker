@@ -160,9 +160,17 @@ paths:
       tags: [Admin]
       operationId: listUsers
       summary: List all users (admin only)
+      description: Returns a page of users. If an email is provided, returns only matching users. If no user matches, return an empty page.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Size'
+        - name: email
+          in: query
+          required: false
+          description: Filter users by an exact email address, ignoring capitalization.
+          schema:
+            type: string
+            format: email
       responses:
         '500':
           $ref: '#/components/responses/InternalError'
@@ -241,7 +249,9 @@ paths:
       tags: [Admin]
       operationId: deleteUser
       summary: Delete a user and all their data (admin only)
-      description: Requires the ADMIN role. A USER token gets 403.
+      description: Requires the ADMIN role. A USER token gets 403. Admins can delete regular users and their
+                  own accounts, but cannot delete other admins. Deletes the target user's authentication
+                  identities, paycheck, financial allocations, and expenses. Shared categories are preserved.
       responses:
         '500':
           $ref: '#/components/responses/InternalError'

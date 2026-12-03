@@ -3,6 +3,7 @@ package com.budgettracker.api.user;
 import com.budgettracker.api.entity.Role;
 import com.budgettracker.api.entity.User;
 import com.budgettracker.api.repository.UserRepository;
+import com.budgettracker.api.service.UserService;
 import com.budgettracker.api.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,12 +12,20 @@ import org.springframework.context.annotation.Import;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import java.util.List;
 import java.util.Optional;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -30,6 +39,9 @@ class UserControllerTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private UserService userService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -74,5 +86,63 @@ class UserControllerTest {
                 )
                 // confirm that spring security blocks the request
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void adminCanSearchUserByEmail() throws Exception {
+
+        User target = mock(User.class);
+
+        when(target.getId()).thenReturn(2L);
+        when(target.getEmail()).thenReturn("user@example.com");
+        when(target.getDisplayName()).thenReturn("User");
+        when(target.getRole()).thenReturn(Role.USER);
+
+        when(userService.getUsers(eq(1L), eq("user@example.com"), any(Pageable.class))).thenReturn(new PageImpl<>(List.of(target)));
+
+        mockMvc.perform(get("/api/v1/user").param("email", "user@example.com").with(jwt().jwt(token ->
+                        token.subject("1")))).andExpect(status().isOk()).andExpect(jsonPath("$.content[0].id")
+                .value(2)).andExpect(jsonPath("$.content[0].email").value("user@example.com"));
+    }
+
+    @Test
+    void deleteUserReturnsNoContent() throws Exception {
+
+        mockMvc.perform(delete("/api/v1/user/2").with(jwt().jwt(token -> token.subject("1"))))
+                .andExpect(status().isNoContent());
+        verify(userService).deleteUser(1L, 2L);
+    }
+
+    @Test
+    void deleteUserWithoutJwtReturnsUnauthorized() throws Exception {
+
+        mockMvc.perform(delete("/api/v1/user/2")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void forbiddenDeletionReturnsForbidden() throws Exception {
+
+        doThrow(new ResponseStatusException(HttpStatus.FORBIDDEN, "Admin access required"))
+                .when(userService).deleteUser(1L, 2L);
+
+        mockMvc.perform(delete("/api/v1/user/2").with(jwt().jwt(token -> token.subject("1"))))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deleteMissingUserReturnsNotFound() throws Exception {
+
+        doThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found")).when(userService)
+                .deleteUser(1L, 99L);
+
+        mockMvc.perform(delete("/api/v1/user/99").with(jwt().jwt(token -> token.subject("1"))))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deleteInvalidUserIdReturnsBadRequest() throws Exception {
+
+        mockMvc.perform(delete("/api/v1/user/0").with(jwt().jwt(token -> token.subject("1"))))
+                .andExpect(status().isBadRequest());
     }
 }
