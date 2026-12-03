@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping("/api/v1/user/me/paycheck")
+@CrossOrigin(origins = "https://budgettracker-kd20.onrender.com")
 public class PaycheckController {
     private final PaycheckService paycheckService;
 

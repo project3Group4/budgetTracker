@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/auth")
+@CrossOrigin(origins = "https://budgettracker-kd20.onrender.com")
 public class AuthController {
 
     private final GitHubIdentityClient gitHubIdentityClient;

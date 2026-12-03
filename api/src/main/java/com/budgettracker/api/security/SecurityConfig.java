@@ -1,5 +1,6 @@
 package com.budgettracker.api.security;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -15,6 +16,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 @Configuration
 public class SecurityConfig {
+
+    @Value("${FRONTEND_URL:https://budgettracker-1-q5n5.onrender.com}")
+    private String frontendUrl;
 
     /**
      * sets api access rules so users sign in through our api and use login tokens.
@@ -48,7 +52,7 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of("http://localhost:8081")
+                List.of(frontendUrl, "http://localhost:8081")
         );
         configuration.setAllowedMethods(
                 List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")

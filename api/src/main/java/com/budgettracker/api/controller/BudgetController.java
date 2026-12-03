@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.*;
  */
 @RestController
 @RequestMapping("/api/v1/user/me/budget")
+@CrossOrigin(origins = "https://budgettracker-kd20.onrender.com")
 public class BudgetController {
     private final BudgetService budgetService;
 
