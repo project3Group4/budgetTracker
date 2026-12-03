@@ -1,6 +1,10 @@
 package com.budgettracker.api.security;
 
 import org.junit.jupiter.api.Test;
+import com.budgettracker.api.repository.UserRepository;
+
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -21,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class JwtConfigTest {
     private static final String ISSUER = "http://localhost:8080";
     private static final String TEST_KEY = "0123456789abcdef0123456789abcdef";
+    private final UserRepository userRepository = mock(UserRepository.class);
 
     // checks that a token signed with the app's key can be decoded with the correct issuer and subject.
     @Test
@@ -28,12 +33,14 @@ class JwtConfigTest {
         JwtConfig config = new JwtConfig();
         SecretKey key = config.appJwtKey(toBase64(TEST_KEY));
         JwtEncoder encoder = config.jwtEncoder(key);
-        JwtDecoder decoder = config.jwtDecoder(key, ISSUER);
+        JwtDecoder decoder = config.jwtDecoder(key, ISSUER, userRepository);
+
+        when(userRepository.existsById(1L)).thenReturn(true);
 
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(ISSUER)
-                .subject("test-user")
+                .subject("1")
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(300))
                 .build();
@@ -47,7 +54,7 @@ class JwtConfigTest {
         // the decoder should accept a current token signed with the matching key.
         Jwt decodedToken = decoder.decode(token);
 
-        assertEquals("test-user", decodedToken.getSubject());
+        assertEquals("1", decodedToken.getSubject());
         assertEquals(ISSUER, decodedToken.getIssuer().toString());
     }
 
@@ -60,12 +67,12 @@ class JwtConfigTest {
                 toBase64("abcdef0123456789abcdef0123456789"));
 
         JwtEncoder encoder = config.jwtEncoder(signingKey);
-        JwtDecoder decoder = config.jwtDecoder(differentKey, ISSUER);
+        JwtDecoder decoder = config.jwtDecoder(differentKey, ISSUER, userRepository);
 
         Instant now = Instant.now();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(ISSUER)
-                .subject("test-user")
+                .subject("1")
                 .issuedAt(now)
                 .expiresAt(now.plusSeconds(300))
                 .build();
@@ -77,6 +84,35 @@ class JwtConfigTest {
                 .getTokenValue();
 
         // the decoder should reject a token signed with a key it does not have.
+        assertThrows(JwtException.class, () -> decoder.decode(token));
+    }
+
+    // checks that a token belonging to a deleted user is rejected.
+    @Test
+    void rejectsTokenBelongingToDeletedUser() {
+        JwtConfig config = new JwtConfig();
+        SecretKey key = config.appJwtKey(toBase64(TEST_KEY));
+        JwtEncoder encoder = config.jwtEncoder(key);
+        JwtDecoder decoder = config.jwtDecoder(key, ISSUER, userRepository);
+
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(ISSUER)
+                .subject("1")
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(300))
+                .build();
+
+        String token = encoder.encode(
+                        JwtEncoderParameters.from(
+                                JwsHeader.with(MacAlgorithm.HS256).build(),
+                                claims))
+                .getTokenValue();
+
+        when(userRepository.existsById(1L)).thenReturn(true);
+        assertEquals("1", decoder.decode(token).getSubject());
+
+        when(userRepository.existsById(1L)).thenReturn(false);
         assertThrows(JwtException.class, () -> decoder.decode(token));
     }
 
