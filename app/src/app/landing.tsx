@@ -3,7 +3,13 @@ import { View, Text, TextInput, StyleSheet, ScrollView, Pressable, Alert, Platfo
 import * as SecureStore from 'expo-secure-store';
 import { useRouter } from 'expo-router';
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'android' ? 'http://10.0.2.2:8080': 'http://localhost:8080');
+const API_URL =
+  Platform.OS === 'android'
+    ? process.env.EXPO_PUBLIC_ANDROID_API_URL ??
+      'http://10.0.2.2:8080'
+    : process.env.EXPO_PUBLIC_API_URL ??
+      'http://localhost:8080';
+
 //the promise<string | null> means the function asynchronously returns either token or null
 async function getToken(): Promise<string | null> {
     if(Platform.OS === 'web'){
@@ -20,6 +26,23 @@ type Category = {
 };
 
 export default function LandingScreen() {
+    const [userName, setUserName] = useState('');
+
+    useEffect(() => {
+      const loadUser = async () => {
+        const savedUser =
+          Platform.OS === 'web'
+            ? localStorage.getItem('app_user')
+            : await SecureStore.getItemAsync('app_user');
+
+        if (savedUser) {
+          setUserName(JSON.parse(savedUser).displayName);
+        }
+      };
+
+      loadUser();
+    }, []);
+
     const router = useRouter();
 //  useState stores values entered by user
     //allows layout to adjust automatically based on screen width
@@ -296,7 +319,7 @@ export default function LandingScreen() {
             <View style={[styles.card, isSmallScreen && styles.mobileCard]}>
             <View style={styles.header}>
                 <Text style={styles.title}>Budget Tracker</Text>
-                <Text style={styles.subtitle}>Let's plan your budget.</Text>
+                <Text style={styles.subtitle}>Let's plan your budget {userName}.</Text>
                 <Text style={styles.description}>
                     Enter your paycheck information and allocate your monthly expenses.
                 </Text>

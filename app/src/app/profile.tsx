@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
+  Alert,
   Platform,
   Pressable,
   ScrollView,
@@ -53,6 +54,8 @@ export default function ProfilePage() {
   const [categoryMessage, setCategoryMessage] = useState("");
   const [categoryLoading, setCategoryLoading] = useState(false);
   const [creatingCategory, setCreatingCategory] = useState(false);
+  const [deleteEmail, setDeleteEmail] = useState("");
+  const [deletingUser, setDeletingUser] = useState(false);
 
   useEffect(() => {
     loadProfile();
@@ -233,7 +236,7 @@ export default function ProfilePage() {
   }
 
   async function updateCategoryStatus( categoryId: number, isActive: boolean){
-    try{
+      try{
       
       const token = await getToken();
 
@@ -270,6 +273,162 @@ export default function ProfilePage() {
       setCategoryMessage(isActive ? "Category activated." : "Category deactivated.");
     } catch {
       setCategoryMessage("Unable to connect to the server.");
+    }
+  }
+
+  async function findUserToDelete() {
+      const email = deleteEmail.trim();
+
+      if (email === "") {
+        showPopup("Error", "Please enter an email address.");
+        return;
+      }
+
+      try {
+        setDeletingUser(true);
+
+        const token = await getToken();
+
+        if (!token) {
+          showPopup("Error", "You must be signed in.");
+          return;
+        }
+
+        const response = await fetch(
+          `${API_URL}/api/v1/user?email=${encodeURIComponent(email)}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
+
+        if (response.status === 400) {
+          showPopup("Error", "Please enter a valid email address.");
+          return;
+        }
+
+        if (!response.ok) {
+          showPopup("Error", "Unable to search for user.");
+          return;
+        }
+
+        const data = await response.json();
+        const targetUser: User | undefined = data.content[0];
+
+        if (!targetUser) {
+          showPopup("Error", "User not found.");
+          return;
+        }
+
+        if (targetUser.role === "ADMIN" && targetUser.id !== user?.id) {
+          showPopup("Error", "You cannot delete another administrator.");
+          return;
+        }
+
+        confirmDeleteUser(targetUser);
+
+      } catch {
+        showPopup("Error", "Unable to connect to the server.");
+      } finally {
+        setDeletingUser(false);
+      }
+    }
+
+  async function deleteUser(targetUser: User) {
+    try {
+      setDeletingUser(true);
+
+      const token = await getToken();
+
+      if (!token) {
+        showPopup("Error", "You must be signed in.");
+        return;
+      }
+
+      const response = await fetch(
+        `${API_URL}/api/v1/user/${targetUser.id}`,
+        {
+          method: "DELETE",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (response.status === 403) {
+        showPopup("Error", "You cannot delete this user.");
+        return;
+      }
+
+      if (response.status === 404) {
+        showPopup("Error", "User not found.");
+        return;
+      }
+
+      if (!response.ok) {
+        showPopup("Error", "Unable to delete user.");
+        return;
+      }
+
+      setDeleteEmail("");
+
+      if (targetUser.id === user?.id) {
+        await handleDeletedAccount();
+      } else {
+        showPopup("Success", "User deleted successfully.");
+      }
+
+    } catch {
+      showPopup("Error", "Unable to connect to the server.");
+    } finally {
+      setDeletingUser(false);
+    }
+  }
+
+  async function handleDeletedAccount() {
+    if (Platform.OS === "web") {
+      localStorage.removeItem("app_jwt");
+      localStorage.removeItem("app_user");
+    } else {
+      await SecureStore.deleteItemAsync("app_jwt");
+      await SecureStore.deleteItemAsync("app_user");
+    }
+
+    showPopup("Success", "User deleted successfully.");
+
+    router.replace("/");
+  }
+
+  function showPopup(title: string, message: string) {
+    if (Platform.OS === "web") {
+      window.alert(message);
+    } else {
+      Alert.alert(title, message);
+    }
+  }
+
+  function confirmDeleteUser(targetUser: User) {
+    const message =
+      `Are you sure you want to delete ${targetUser.email}? ` +
+      "This action cannot be undone.";
+
+    if (Platform.OS === "web") {
+      if (window.confirm(message)) {
+        void deleteUser(targetUser);
+      }
+    } else {
+      Alert.alert("Confirm Deletion", message, [
+        {
+          text: "Cancel",
+          style: "cancel",
+        },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => void deleteUser(targetUser),
+        },
+      ]);
     }
   }
 
@@ -386,6 +545,33 @@ export default function ProfilePage() {
             {categoryMessage !== "" && (
               <Text style={styles.message}>{categoryMessage}</Text>
             )}
+          </View>
+        )}
+
+        {user?.role === "ADMIN" && (
+          <View style={styles.adminSection}>
+            <Text style={styles.sectionTitle}>User Management</Text>
+
+            <TextInput
+              style={styles.input}
+              value={deleteEmail}
+              onChangeText={setDeleteEmail}
+              placeholder="Enter user's email"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!deletingUser}
+            />
+
+            <Pressable
+              style={styles.deleteUserButton}
+              onPress={findUserToDelete}
+              disabled={deletingUser}
+            >
+              <Text style={styles.buttonText}>
+                {deletingUser ? "Processing..." : "Delete User"}
+              </Text>
+            </Pressable>
           </View>
         )}
 
@@ -527,5 +713,12 @@ activateButton: {
   paddingHorizontal: 12,
   paddingVertical: 8,
   borderRadius: 8,
+},
+deleteUserButton: {
+  backgroundColor: "#B91C1C",
+  padding: 15,
+  borderRadius: 10,
+  alignItems: "center",
+  marginBottom: 20,
 },
 });

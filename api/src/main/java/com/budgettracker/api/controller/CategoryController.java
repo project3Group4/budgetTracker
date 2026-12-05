@@ -21,6 +21,7 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
  */
 @RestController
 @RequestMapping("/api/v1/categories")
+@CrossOrigin(origins = "https://budgettracker-kd20.onrender.com")
 public class CategoryController {
 
     private final CategoryService categoryService;

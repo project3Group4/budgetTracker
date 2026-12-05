@@ -109,6 +109,70 @@ class AuthServiceTest {
     }
 
     @Test
+    void createsUserAndGoogleIdentityForNewAccount() {
+        // create fake Google account information for the test
+        String providerUserId = "google-user-123";
+        String email = "google@example.com";
+        String displayName = "Google User";
+
+        // create the user that the mocked repository will return after saving
+        User savedUser = new User(
+                email,
+                displayName,
+                Role.USER
+        );
+
+        // tell the repository that this Google identity does not exist yet
+        when(identityRepository.findByProviderAndProviderUserId(
+                IdentityProvider.GOOGLE,
+                providerUserId
+        )).thenReturn(Optional.empty());
+
+        // tell the repository that this email is not registered yet
+        when(userRepository.findByEmailIgnoreCase(email))
+                .thenReturn(Optional.empty());
+
+        // return the fake saved user when the service saves the user
+        when(userRepository.save(any(User.class)))
+                .thenReturn(savedUser);
+
+        // run the Google sign-in logic
+        User result = authService.signInWithProvider(
+                IdentityProvider.GOOGLE,
+                providerUserId,
+                email,
+                displayName
+        );
+
+        // confirm that the saved user is returned
+        assertSame(savedUser, result);
+
+        // capture and inspect the Google identity sent to the repository
+        ArgumentCaptor<Identity> identityCaptor =
+                ArgumentCaptor.forClass(Identity.class);
+
+        verify(identityRepository).save(identityCaptor.capture());
+
+        // confirm that the identity belongs to the saved user
+        assertSame(
+                savedUser,
+                identityCaptor.getValue().getUser()
+        );
+
+        // confirm that the identity uses Google as the provider
+        assertEquals(
+                IdentityProvider.GOOGLE,
+                identityCaptor.getValue().getProvider()
+        );
+
+        // confirm that Google's provider user ID was saved
+        assertEquals(
+                providerUserId,
+                identityCaptor.getValue().getProviderUserId()
+        );
+    }
+
+    @Test
     void existingGitHubIdentityDoesNotCreateDuplicates() {
         // create fake github account information for the test
         GitHubIdentityClient.VerifiedGitHubUser githubUser =

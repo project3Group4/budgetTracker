@@ -64,4 +64,9 @@ public class Category {
     public void updateActive(boolean active) {
         this.isActive = active;
     }
+
+    /**
+     * Removes the creator reference while preserving the category.
+     */
+    public void removeCreator(){this.createdByUser = null;}
 }
