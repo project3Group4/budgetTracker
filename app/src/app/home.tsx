@@ -1,13 +1,10 @@
 import { useEffect, useState } from "react";
-import { Button, Platform, StyleSheet, ScrollView, Text, View, TextInput } from "react-native";
+import {Alert, Platform, Pressable, StyleSheet, ScrollView, Text, View, TextInput, useWindowDimensions} from "react-native";
 import { useRouter } from "expo-router";
 
 import * as SecureStore from "expo-secure-store";
 
-const API_URL =
-  Platform.OS === 'android'
-    ? process.env.EXPO_PUBLIC_ANDROID_API_URL ?? 'http://10.0.2.2:8080'
-    : process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8080';
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'android' ? 'http://10.0.2.2:8080': 'http://localhost:8080');
 
 type User = {
     id: number;
@@ -79,7 +76,19 @@ export default function HomePage() {
     const [paycheck, setPaycheck] = useState<Paycheck | null>(null);
     const [financials, setFinancials] = useState<Financials[]>([]);
     const [expenses, setExpenses] = useState<Expense[]>([]);
-    const [error, setError] = useState('');
+    const [error, setErrorState] = useState('');
+
+    function setError(message: string) {
+        setErrorState(message);
+
+        if (!message) return;
+
+        if (Platform.OS === 'web') {
+            window.alert(message);
+        } else {
+            Alert.alert('Something went wrong', message);
+        }
+    }
 
     const [paycheckAmount, setPaycheckAmount] = useState('');
     const [savingsPercent, setSavingsPercent] = useState('');
@@ -91,6 +100,14 @@ export default function HomePage() {
 
     const [editExpenseAmounts, setEditExpenseAmounts] = useState<Record<number, string>>({});
     const [editExpenseDescriptions, setEditExpenseDescriptions] = useState<Record<number, string>>({});
+
+    const { width } = useWindowDimensions();
+    const isSmallScreen = width < 600;
+
+    const [showNewFinancial, setShowNewFinancial] = useState(false);
+    const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
+    const [newFinancialCategory, setNewFinancialCategory] = useState<number | null>(null);
+    const [newFinancialAmount, setNewFinancialAmount] = useState("");
 
     // This should check to make sure the user is logged in and redirect them to the sign in if not
     useEffect(() => {
@@ -445,6 +462,106 @@ export default function HomePage() {
         }
     }
 
+    // creates a new financial allocation
+    async function createFinancialAllocation() {
+        setError('');
+
+        const amount = Number(newFinancialAmount);
+
+        if (newFinancialCategory === null) {
+            setError('Please select a category.');
+            return;
+        }
+
+        if (
+            newFinancialAmount.trim() === '' ||
+            !Number.isFinite(amount) ||
+            amount <= 0
+        ) {
+            setError('Allocation amount must be greater than zero.');
+            return;
+        }
+
+        try {
+            const token = await getToken();
+
+            if (!token) {
+                router.replace('/');
+                return;
+            }
+
+            const response = await fetch(
+                `${API_URL}/api/v1/user/me/paycheck/financials`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${token}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        categoryId: newFinancialCategory,
+                        setAmount: amount,
+                    }),
+                }
+            );
+
+            if (!response.ok) {
+                const message = await response.text();
+                throw new Error(message || 'Unable to create financial allocation.');
+            }
+
+            const updatedFinancials = await fetchFinancials();
+
+            if (updatedFinancials) {
+                await fetchExpenses(updatedFinancials);
+            }
+
+            // Clear the temporary card after successfully saving
+            setShowNewFinancial(false);
+            setShowCategoryDropdown(false);
+            setNewFinancialCategory(null);
+            setNewFinancialAmount('');
+
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : 'Unable to create financial allocation.'
+            );
+        }
+    }
+
+    // Deletes financial
+        async function deleteFinancial(financialId: number){
+            setError('');
+
+            try{
+                const token = await getToken();
+                if(!token) {
+                    router.replace('/');
+                    return;
+                }
+
+                const response = await fetch(
+                    `${API_URL}/api/v1/user/me/paycheck/financials/${financialId}`,
+                    {
+                        method: 'DELETE',
+                        headers: {
+                            Authorization: `Bearer ${token}`,
+                        },
+                    }
+                );
+
+                if(!response.ok){
+                    throw new Error('Unable to delete financial allocation.');
+                }
+
+                await fetchExpenses(financials);
+            } catch(err){
+                setError(err instanceof Error ? err.message : 'Unable to delete financial allocation.')
+            }
+        }
+
     // This tries to create a new expense
     async function createExpense(financialId: number){
         setError('');
@@ -645,6 +762,22 @@ export default function HomePage() {
         setNewExpenseDescriptions((previous) => ({...previous, [expenseId]:value}));
     }
 
+    // helper function to make a confirm delete alert
+    function confirmDelete(
+        title: string,
+        message: string,
+        onConfirm: () => void
+    ) {
+        if (Platform.OS === 'web') {
+            if (window.confirm(message)) {
+                onConfirm();
+            }
+            return;
+        }
+
+        Alert.alert(title,message,[{text: 'Cancel', style: 'cancel',},{text: 'Delete', style: 'destructive', onPress: onConfirm,},]);
+    }
+
     // This basically makes sure the only financials we use and show are ones in active categories
     const activeFinancials = financials.filter((financial) =>
         categories.some((category) =>
@@ -706,43 +839,132 @@ export default function HomePage() {
         {categoryId: -1, totalSpent: 0}
     );
 
-    return(
-        <ScrollView style={styles.screen} contentContainerStyle={[styles.container]} keyboardShouldPersistTaps="handled">
+    const availableCategories = categories.filter(
+        (category) =>
+            category.is_active &&
+            !financials.some(
+                (financial) => financial.categoryId === category.id
+            )
+    );
+
+
+return (
+    <ScrollView
+        style={styles.screen}
+        contentContainerStyle={[
+            styles.container,
+            isSmallScreen && styles.mobileContainer
+        ]}
+        keyboardShouldPersistTaps="handled"
+    >
         {checkAuthorization ? (
-            <Text> Loading your budget... </Text>
+            <Text style={styles.info}>Loading your budget...</Text>
         ) : (
-            <View style={styles.container}>
-            <>
-            {error !== '' && (
-                <Text>Error: {error}</Text>
-            )}
-            <View style={styles.card}>
-            {user && (
-                <View style={styles.center}>
+            <View style={[
+                styles.card,
+                isSmallScreen && styles.mobileCard
+            ]}>
+
+                {/* HEADER */}
+                <View style={styles.header}>
                     <Text style={styles.title}>
-                        Welcome {user.displayName}!
+                        Welcome <Text style={styles.highlightText}>{user?.displayName}</Text>!
+                    </Text>
+                    <Text style={styles.subtitle}>
+                        Here's your financial overview.
                     </Text>
                 </View>
-            )}
-            <View style={styles.twoButtons}>
-                <Button title = "Sign Out" color="#DC143C"  onPress = {signOut}/>
-                <Button title = "Edit Profile" color="#FFA500" onPress = {goToProfile}/>
-            </View>
-            {paycheck && (
-                <Text>
-                    Your current paycheck is ${paycheck.paycheckAmount.toFixed(2)} and your current savings percentage is {paycheck.savingsPercent}%.
-                </Text>
-            )}
 
-            <Text>
-                Your budget after savings is ${availableBudget.toFixed(2)}. You're planning to put ${savingsAmount.toFixed(2)} into savings.
-            </Text>
-            <Text>
-                Update paycheck Information:
-            </Text>
-            <View style={styles.rowContainer}>
-                <View style={styles.inputGroup}>
-                    <Text>Change paycheck amount</Text>
+                {/* NAVIGATION BUTTONS */}
+                <View style={styles.buttonRow}>
+                    <Pressable
+                        style={[styles.button, styles.halfButton]}
+                        onPress={goToProfile}
+                    >
+                        <Text style={styles.buttonText}>Edit Profile</Text>
+                    </Pressable>
+
+                    <Pressable
+                        style={[styles.cancelButton, styles.halfButton]}
+                        onPress={signOut}
+                    >
+                        <Text style={styles.cancelButtonText}>Sign Out</Text>
+                    </Pressable>
+                </View>
+
+                {/* ERROR MESSAGE */}
+                {error !== '' && (
+                    <Text style={styles.error}>{error}</Text>
+                )}
+
+                {/* BUDGET OVERVIEW */}
+                <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>
+                        Budget Overview
+                    </Text>
+
+                    {paycheck && (
+                        <Text style={styles.info}>
+                            Your current paycheck is <Text style={styles.highlightText}>${paycheck.paycheckAmount.toFixed(2)}</Text> and your
+                            savings percentage is <Text style={styles.highlightText}>{paycheck.savingsPercent}%</Text>.
+                        </Text>
+                    )}
+
+                    <View style={styles.summaryBox}>
+                        <Text style={styles.summaryLabel}>
+                            Available Budget
+                        </Text>
+                        <Text style={styles.summaryAmount}>
+                            ${availableBudget.toFixed(2)}
+                        </Text>
+                    </View>
+
+                    <View style={styles.summaryRow}>
+                        <View style={styles.summaryItem}>
+                            <Text style={styles.info}>Savings</Text>
+                            <Text style={styles.summaryValue}>
+                                ${savingsAmount.toFixed(2)}
+                            </Text>
+                        </View>
+
+                        <View style={styles.summaryItem}>
+                            <Text style={styles.info}>Allocated</Text>
+                            <Text style={styles.summaryValue}>
+                                ${totalFinancials.toFixed(2)}
+                            </Text>
+                        </View>
+
+                        <View style={styles.summaryItem}>
+                            <Text style={styles.info}>Spent</Text>
+                            <Text style={styles.summaryValue}>
+                                ${totalExpenses.toFixed(2)}
+                            </Text>
+                        </View>
+                    </View>
+
+                    <Text style={styles.info}>
+                        Remaining unallocated budget: <Text style={styles.highlightText}>${remainingBudget.toFixed(2)}</Text>
+                    </Text>
+
+                    <Text style={styles.info}>
+                        Largest spending category: <Text style={styles.highlightText}>{
+                            largestSpendingCategory.categoryId === -1 ||
+                            largestSpendingCategory.totalSpent === 0
+                                ? 'None yet'
+                                : getCategoryName(largestSpendingCategory.categoryId)
+                        } ${largestSpendingCategory.totalSpent.toFixed(2)}</Text>
+                    </Text>
+                </View>
+
+                {/* PAYCHECK EDITING */}
+                <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>
+                        Update Paycheck Information
+                    </Text>
+
+                    <Text style={styles.label}>
+                        Change paycheck amount
+                    </Text>
                     <TextInput
                         style={styles.input}
                         placeholder="Enter new paycheck amount (optional)"
@@ -751,9 +973,10 @@ export default function HomePage() {
                         value={paycheckAmount}
                         onChangeText={setPaycheckAmount}
                     />
-                </View>
-                <View style={styles.inputGroup}>
-                    <Text>Change savings percentage</Text>
+
+                    <Text style={styles.label}>
+                        Change savings percentage
+                    </Text>
                     <TextInput
                         style={styles.input}
                         placeholder="Enter new savings percentage (optional)"
@@ -762,189 +985,552 @@ export default function HomePage() {
                         value={savingsPercent}
                         onChangeText={setSavingsPercent}
                     />
+
+                    <Pressable
+                        style={styles.button}
+                        onPress={updatePaycheck}
+                    >
+                        <Text style={styles.buttonText}>
+                            Save Changes
+                        </Text>
+                    </Pressable>
                 </View>
-            </View>
-            <Button title = "Save Changes" color="#FFA500" onPress = {updatePaycheck} />
 
-            <Text>
-                After your current inputted financial allocations, your budget remains at: ${remainingBudget.toFixed(2)}
-            </Text>
-
-            <Text>
-                Your total budgeted finances are: ${totalFinancials.toFixed(2)}. Your total spending is ${totalExpenses.toFixed(2)}.
-            </Text>
-
-            <Text>
-                Your largest spending category is {
-                    largestSpendingCategory.categoryId === -1 || largestSpendingCategory.totalSpent === 0
-                    ? 'None yet' : getCategoryName(largestSpendingCategory.categoryId)}
-                    {' '}(${largestSpendingCategory.totalSpent.toFixed(2)})
-            </Text>
-            <Text> Your current financial allocations and expenses for each spending category are: </Text>
-            {activeFinancials.map((financial) => {
-                const categoryExpenses = expenses.filter(
-                    (expense) => expense.financialId === financial.id
-                );
-                const totalCategoryExpenses = categoryExpenses.reduce((total, expense) => total + expense.amount, 0);
-                const remainingCategoryBudget = financial.setAmount - totalCategoryExpenses;
-
-                return(
-                    <View key={financial.id}>
-                        <Text>
-                            Category: {getCategoryName(financial.categoryId)}
-                        </Text>
-
-                        <Text>
-                            Budget: ${financial.setAmount.toFixed(2)}
-                        </Text>
-
-                        <Text>
-                            Edit allocation amount:
-                        </Text>
-                        <TextInput
-                            style={styles.input}
-                            placeholder="Enter new allocation amount"
-                            placeholderTextColor="#64748B"
-                            keyboardType="decimal-pad"
-                            value={editFinancialAmounts[financial.id] ?? ''}
-                            onChangeText={(value) => handleEditFinancialAmount(financial.id, value)}
-                        />
-                        <Button title="Update Allocation" color="#FFA500" onPress={() => updateFinancial(financial.id)} />
-
-                        {categoryExpenses.length === 0 ? (
-                            <Text>
-                                No expenses recorded yet.
-                            </Text>
-                        ) : (
-                            categoryExpenses.map((expense) =>(
-                                <View key={expense.id}>
-                                    <Text>
-                                        {expense.description}
-                                    </Text>
-                                    <Text>
-                                        ${expense.amount.toFixed(2)}
-                                    </Text>
-                                    <Button title="Delete Expense" color="#DC143C" onPress={() => deleteExpense(financial.id, expense.id)}/>
-                                    <Text>
-                                        Edit expense information
-                                    </Text>
-                                    <View style={styles.rowContainer}>
-                                        <View style={styles.inputGroup}>
-                                            <Text>Enter a new expense amount</Text>
-                                            <TextInput
-                                                style={styles.input}
-                                                placeholder="Enter expense amount here (optional)"
-                                                placeholderTextColor="#64748B"
-                                                keyboardType="decimal-pad"
-                                                value={editExpenseAmounts[expense.id] ?? ''}
-                                                onChangeText={(value) => handleEditExpenseAmounts(expense.id, value)}
-                                            />
-                                        </View>
-                                        <View style={styles.inputGroup}>
-                                            <Text>Enter a new expense description</Text>
-                                            <TextInput
-                                                style={styles.input}
-                                                placeholder="Enter an expense description (optional)"
-                                                placeholderTextColor="#64748B"
-                                                value={editExpenseDescriptions[expense.id] ?? ''}
-                                                onChangeText={(value) => handleEditExpenseDescriptions(expense.id, value)}
-                                            />
-                                        </View>
-                                    </View>
-                                    <Button title = "Save Changes" color="#FFA500" onPress = {() => updateExpense(financial.id, expense.id)} />
-                                </View>
-                            ))
-                        )}
-                    <Text>
-                        Add an expense
+                {/* CATEGORY ALLOCATIONS AND EXPENSES */}
+                <View style={styles.section}>
+                    <Text style={styles.sectionTitle}>
+                        Spending Categories
                     </Text>
-                        <View style={styles.rowContainer}>
-                            <View style={styles.inputGroup}>
-                                <Text>Enter expense amount</Text>
+
+                    <Text style={styles.info}>
+                        Manage your allocations and track expenses below.
+                    </Text>
+
+                    {activeFinancials.map((financial, index) => {
+                        const categoryExpenses = expenses.filter(
+                            (expense) => expense.financialId === financial.id
+                        );
+
+                        const totalCategoryExpenses = categoryExpenses.reduce(
+                            (total, expense) => total + expense.amount, 0
+                        );
+
+                        const remainingCategoryBudget =
+                            financial.setAmount - totalCategoryExpenses;
+
+                        return (
+                            <View key={financial.id} style={[styles.categoryCard, {backgroundColor: index % 2 === 0 ? '#F8FAFC' : '#E4E8ED'}]}>
+
+                                <Text style={styles.categoryTitle}>
+                                    {getCategoryName(financial.categoryId)}
+                                </Text>
+
+                                <View style={styles.summaryRow}>
+                                    <View style={styles.summaryItem}>
+                                        <Text style={styles.info}>Budget</Text>
+                                        <Text style={styles.summaryValue}>
+                                            ${financial.setAmount.toFixed(2)}
+                                        </Text>
+                                    </View>
+
+                                    <View style={styles.summaryItem}>
+                                        <Text style={styles.info}>Spent</Text>
+                                        <Text style={styles.summaryValue}>
+                                            ${totalCategoryExpenses.toFixed(2)}
+                                        </Text>
+                                    </View>
+
+                                    <View style={styles.summaryItem}>
+                                        <Text style={styles.info}>Remaining</Text>
+                                        <Text style={styles.summaryValue}>
+                                            ${remainingCategoryBudget.toFixed(2)}
+                                        </Text>
+                                    </View>
+                                </View>
+                                <Pressable
+                                    style={styles.deleteButton}
+                                    onPress={() =>
+                                        confirmDelete(
+                                            'Delete Allocation',
+                                            'Are you sure you want to delete this financial allocation?',
+                                            () => deleteFinancial(financial.id)
+                                        )
+                                    }
+                                    >
+                                    <Text style={styles.buttonText}>
+                                        Delete Financial Allocation
+                                    </Text>
+                                </Pressable>
+
+                                {/* EDIT ALLOCATION */}
+                                <Text style={styles.label}>
+                                    Edit allocation amount
+                                </Text>
+
                                 <TextInput
                                     style={styles.input}
-                                    placeholder="Enter expense amount here"
+                                    placeholder="Enter new allocation amount"
                                     placeholderTextColor="#64748B"
                                     keyboardType="decimal-pad"
-                                    value={newExpenseAmounts[financial.id] ?? ''}
-                                    onChangeText={(value) => handleNewExpenseAmount(financial.id, value)}
+                                    value={editFinancialAmounts[financial.id] ?? ''}
+                                    onChangeText={(value) =>
+                                        handleEditFinancialAmount(financial.id, value)
+                                    }
                                 />
-                            </View>
-                            <View style={styles.inputGroup}>
-                                <Text>Enter an expense description (optional)</Text>
-                                <TextInput
-                                    style={styles.input}
-                                    placeholder="Enter an expense description (optional)"
-                                    placeholderTextColor="#64748B"
-                                    value={newExpenseDescriptions[financial.id] ?? ''}
-                                    onChangeText={(value) => handleNewExpenseDescription(financial.id, value)}
-                                />
-                            </View>
-                        </View>
-                        <Button title = "Create Expense" onPress = {() => createExpense(financial.id)} />
 
-                        <Text>
-                            After your expenses, your remaining budget for this category is: ${remainingCategoryBudget.toFixed(2)}
-                        </Text>
-                        </View>
-                );
-            })}
-            </View>
-            </>
+                                <Pressable
+                                    style={styles.button}
+                                    onPress={() => updateFinancial(financial.id)}
+                                >
+                                    <Text style={styles.buttonText}>
+                                        Update Allocation
+                                    </Text>
+                                </Pressable>
+
+                                {/* EXPENSE LIST */}
+                                <View style={styles.subsection}>
+                                    <Text style={styles.sectionTitle}>
+                                        Expenses
+                                    </Text>
+
+                                    {categoryExpenses.length === 0 ? (
+                                        <Text style={styles.info}>
+                                            No expenses recorded yet.
+                                        </Text>
+                                    ) : (
+                                        categoryExpenses.map((expense) => (
+                                            <View
+                                                key={expense.id}
+                                                style={styles.expenseCard}
+                                            >
+                                                <Text style={styles.categoryName}>
+                                                    {expense.description || 'Unnamed expense'}
+                                                </Text>
+
+                                                <Text style={styles.summaryValue}>
+                                                    ${expense.amount.toFixed(2)}
+                                                </Text>
+
+                                                <Pressable
+                                                    style={styles.deleteButton}
+                                                    onPress={() =>
+                                                        confirmDelete(
+                                                            'Delete Expense',
+                                                            'Are you sure you want to delete this expense?',
+                                                            () => deleteExpense(financial.id, expense.id)
+                                                        )
+                                                    }
+                                                >
+                                                    <Text style={styles.buttonText}>
+                                                        Delete Expense
+                                                    </Text>
+                                                </Pressable>
+
+                                                <Text style={styles.label}>
+                                                    Edit expense information
+                                                </Text>
+
+                                                <TextInput
+                                                    style={styles.input}
+                                                    placeholder="New expense amount (optional)"
+                                                    placeholderTextColor="#64748B"
+                                                    keyboardType="decimal-pad"
+                                                    value={editExpenseAmounts[expense.id] ?? ''}
+                                                    onChangeText={(value) =>
+                                                        handleEditExpenseAmounts(expense.id, value)
+                                                    }
+                                                />
+
+                                                <TextInput
+                                                    style={styles.input}
+                                                    placeholder="New expense description (optional)"
+                                                    placeholderTextColor="#64748B"
+                                                    value={editExpenseDescriptions[expense.id] ?? ''}
+                                                    onChangeText={(value) =>
+                                                        handleEditExpenseDescriptions(expense.id, value)
+                                                    }
+                                                />
+
+                                                <Pressable
+                                                    style={styles.button}
+                                                    onPress={() =>
+                                                        updateExpense(financial.id, expense.id)
+                                                    }
+                                                >
+                                                    <Text style={styles.buttonText}>
+                                                        Save Changes
+                                                    </Text>
+                                                </Pressable>
+                                            </View>
+                                        ))
+                                    )}
+                                </View>
+
+                                {/* CREATE EXPENSE */}
+                                <View style={styles.subsection}>
+                                    <Text style={styles.sectionTitle}>
+                                        Add an Expense
+                                    </Text>
+
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder="Expense amount"
+                                        placeholderTextColor="#64748B"
+                                        keyboardType="decimal-pad"
+                                        value={newExpenseAmounts[financial.id] ?? ''}
+                                        onChangeText={(value) =>
+                                            handleNewExpenseAmount(financial.id, value)
+                                        }
+                                    />
+
+                                    <TextInput
+                                        style={styles.input}
+                                        placeholder="Expense description (optional)"
+                                        placeholderTextColor="#64748B"
+                                        value={newExpenseDescriptions[financial.id] ?? ''}
+                                        onChangeText={(value) =>
+                                            handleNewExpenseDescription(financial.id, value)
+                                        }
+                                    />
+
+                                    <Pressable
+                                        style={styles.button}
+                                        onPress={() => createExpense(financial.id)}
+                                    >
+                                        <Text style={styles.buttonText}>
+                                            Create Expense
+                                        </Text>
+                                    </Pressable>
+                                </View>
+
+                            </View>
+                        );
+                    })}
+
+                {/* Add allocation */}
+                <View style={styles.categoryCard}>
+                    <Text style={styles.categoryTitle}>Add an allocation</Text>
+
+                    {!showNewFinancial ? (
+                        <Pressable
+                            style={styles.button}
+                            onPress={() => setShowNewFinancial(true)}
+                        >
+                            <Text style={styles.buttonText}>+ Add category</Text>
+                        </Pressable>
+                    ) : (
+                        <>
+                            {/* Category dropdown */}
+                            <Pressable
+                                style={styles.input}
+                                onPress={() => setShowCategoryDropdown(!showCategoryDropdown)}
+                            >
+                                <Text>
+                                    {newFinancialCategory !== null
+                                        ? getCategoryName(newFinancialCategory)
+                                        : "Select a category"}
+                                </Text>
+                            </Pressable>
+
+                            {showCategoryDropdown && (
+                                <View>
+                                    {availableCategories.map((category) => (
+                                        <Pressable
+                                            key={category.id}
+                                            style={styles.input}
+                                            onPress={() => {
+                                                setNewFinancialCategory(category.id);
+                                                setShowCategoryDropdown(false);
+                                            }}
+                                        >
+                                            <Text>{category.name}</Text>
+                                        </Pressable>
+                                    ))}
+
+                                    {availableCategories.length === 0 && (
+                                        <Text style={styles.info}>
+                                            All available categories already have allocations.
+                                        </Text>
+                                    )}
+                                </View>
+                            )}
+
+                            {/* Temporary category card */}
+                            {newFinancialCategory !== null && (
+                                <View style={styles.categoryCard}>
+                                    <Text style={styles.categoryTitle}>
+                                        {getCategoryName(newFinancialCategory)}
+                                    </Text>
+
+                                    <Text style={styles.label}>Allocation amount</Text>
+                                    <TextInput
+                                        style={styles.input}
+                                        value={newFinancialAmount}
+                                        onChangeText={setNewFinancialAmount}
+                                        placeholder="Enter amount"
+                                        keyboardType="decimal-pad"
+                                    />
+
+                                    <Pressable
+                                        style={styles.button}
+                                        onPress={createFinancialAllocation}
+                                    >
+                                        <Text style={styles.buttonText}>Save allocation</Text>
+                                    </Pressable>
+                                </View>
+                            )}
+
+                            <Pressable
+                                onPress={() => {
+                                    setShowNewFinancial(false);
+                                    setShowCategoryDropdown(false);
+                                    setNewFinancialCategory(null);
+                                    setNewFinancialAmount("");
+                                }}
+                            >
+                                <Text style={styles.info}>Cancel</Text>
+                            </Pressable>
+                        </>
+                    )}
+                </View>
+
+                </View>
             </View>
         )}
-        </ScrollView>
-    );
+    </ScrollView>
+);
+
 }
 
+
 const styles = StyleSheet.create({
+    screen: {
+        flex: 1,
+        backgroundColor: '#F1F5F9',
+    },
+
     container: {
         flexGrow: 1,
-        padding: 20,
-        justifyContent: 'center',
+        padding: 24,
         alignItems: 'center',
     },
-    screen:{
-        backgroundColor: '#F1F5F9',
-        flex: 1,
+
+    mobileContainer: {
+        padding: 10,
     },
-    center: {
-        flex: 1,
-        alignItems: "center",
-        justifyContent: "center",
-      },
-    twoButtons:{
-        flexDirection: 'row',
-        gap: 10,
-        alignItems: "center",
-        justifyContent: "center",
-      },
+
+    card: {
+        width: '100%',
+        maxWidth: 550,
+        alignSelf: 'center',
+        padding: 25,
+        borderRadius: 20,
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+    },
+
+    mobileCard: {
+        padding: 15,
+        borderRadius: 15,
+    },
+
+    header: {
+        marginBottom: 20,
+    },
+
     title: {
         fontSize: 30,
-        fontWeight: "bold",
-        color: "#172E29",
-        marginBottom: 24,
-      },
-    card: {
-        width: "100%",
-        maxWidth: 550,
-        alignSelf: "center",
-        padding: 24,
-        borderRadius: 20,
-        backgroundColor: "#FFFFFF",
-      },
-    rowContainer: {
-        flexDirection: 'row',
-        gap: 16,
-      },
-      inputGroup: {
-        flex: 1,
-        gap: 6,
-      },
-      input: {
+        fontWeight: 'bold',
+        color: '#172E29',
+        marginBottom: 8,
+    },
+
+    subtitle: {
+        fontSize: 18,
+        color: '#256B53',
+        fontWeight: '600',
+    },
+
+    section: {
+        borderTopWidth: 1,
+        borderTopColor: '#E2E8F0',
+        paddingTop: 20,
+        marginTop: 25,
+    },
+
+    sectionTitle: {
+        fontSize: 20,
+        fontWeight: '600',
+        color: '#172E29',
+        marginBottom: 12,
+    },
+
+    info: {
+        fontSize: 15,
+        color: '#64748B',
+        marginTop: 8,
+        lineHeight: 21,
+    },
+
+    label: {
+        fontSize: 15,
+        fontWeight: '500',
+        color: '#334155',
+        marginTop: 15,
+        marginBottom: 8,
+    },
+
+    input: {
+        backgroundColor: '#F8FAFC',
         borderWidth: 1,
-        borderColor: '#ccc',
-        borderRadius: 6,
-        padding: 8,
-      },
+        borderColor: '#CBD5E1',
+        borderRadius: 10,
+        paddingHorizontal: 15,
+        paddingVertical: 10,
+        fontSize: 15,
+        color: '#172E29',
+        minHeight: 48,
+        marginBottom: 10,
+    },
+
+    buttonRow: {
+        flexDirection: 'row',
+        gap: 12,
+        marginBottom: 10,
+    },
+
+    halfButton: {
+        flex: 1,
+    },
+
+    button: {
+        backgroundColor: '#256B53',
+        padding: 14,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: 48,
+    },
+
+    buttonText: {
+        color: '#FFFFFF',
+        fontWeight: '600',
+        fontSize: 15,
+    },
+
+    cancelButton: {
+        backgroundColor: '#CBD5E1',
+        padding: 14,
+        borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: 48,
+    },
+
+    cancelButtonText: {
+        color: '#172E29',
+        fontWeight: 'bold',
+        fontSize: 15,
+    },
+
+    summaryBox: {
+        backgroundColor: '#F0F7F3',
+        borderRadius: 12,
+        padding: 20,
+        marginTop: 15,
+        marginBottom: 12,
+    },
+
+    summaryLabel: {
+        color: '#256B53',
+        fontSize: 16,
+        fontWeight: '600',
+    },
+
+    summaryAmount: {
+        fontSize: 30,
+        fontWeight: 'bold',
+        color: '#172E29',
+        marginTop: 5,
+    },
+
+    summaryRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 12,
+        marginVertical: 12,
+    },
+
+    summaryItem: {
+        flex: 1,
+        minWidth: 85,
+        backgroundColor: '#F8FAFC',
+        borderRadius: 10,
+        padding: 12,
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+    },
+
+    summaryValue: {
+        fontSize: 17,
+        fontWeight: 'bold',
+        color: '#172E29',
+        marginTop: 5,
+    },
+
+    categoryCard: {
+        backgroundColor: '#F8FAFC',
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+        borderRadius: 15,
+        padding: 18,
+        marginTop: 18,
+    },
+
+    categoryTitle: {
+        fontSize: 20,
+        fontWeight: 'bold',
+        color: '#172E29',
+        marginBottom: 10,
+    },
+
+    subsection: {
+        borderTopWidth: 1,
+        borderTopColor: '#E2E8F0',
+        paddingTop: 15,
+        marginTop: 20,
+    },
+
+    expenseCard: {
+        backgroundColor: '#FFFFFF',
+        borderWidth: 1,
+        borderColor: '#E2E8F0',
+        borderRadius: 10,
+        padding: 15,
+        marginTop: 12,
+    },
+
+    deleteButton: {
+        backgroundColor: '#B91C1C',
+        padding: 12,
+        borderRadius: 8,
+        alignItems: 'center',
+        marginTop: 10,
+    },
+
+    error: {
+        color: '#B91C1C',
+        fontSize: 14,
+        marginTop: 10,
+    },
+
+    summaryText: {
+        color: '#64748B',
+    },
+
+    highlightText: {
+        color: '#256B53',
+        fontWeight: 'bold',
+    },
 });
