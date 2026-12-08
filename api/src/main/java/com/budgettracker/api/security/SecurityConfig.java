@@ -35,10 +35,14 @@ public class SecurityConfig {
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // users can request a login token before they have one.
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.POST, 
-                                "/auth/**",
+                        .requestMatchers(HttpMethod.POST, "/auth/**",).permitAll()
+                        .requestMatchers(
                                 "/swagger-ui/**",
-                                "/swagger-ui.html").permitAll()
+                                "/swagger-ui.html",
+                                "/v3/api-docs/**",
+                                "/swagger-resources/**",
+                                "/webjars/**"
+                        ).permitAll()
                         // keep the health check open so the server can be checked.
                         .requestMatchers("/actuator/health").permitAll()
                         // protect every other route with a valid login token.
