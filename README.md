@@ -7,6 +7,13 @@ allocations, and expenses.
 The Expo application lives in `/app`, and the Spring Boot API
 lives in `/api`.
 
+## Production URLs
+
+- [Web Application](https://budgettracker-1-q5n5.onrender.com)
+- [Backend API](https://budgettracker-kd20.onrender.com)
+- [Health Endpoint](https://budgettracker-kd20.onrender.com/actuator/health)
+- [Swagger UI](https://budgettracker-kd20.onrender.com/swagger-ui/index.html)
+
 ## Running Locally
 
 ### Prerequisites
@@ -139,10 +146,3 @@ Instructions will be added once the Jest test suite is configured.
 
 Instructions will be added once the Playwright test suite is
 configured.
-
-## Production URLs
-
-- Web Application: TBD
-- Backend API: TBD
-- Health Endpoint: TBD
-- Swagger UI: TBD
