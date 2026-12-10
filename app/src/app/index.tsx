@@ -480,7 +480,7 @@ const styles = StyleSheet.create({
   },
 
   googleButton: {
-    backgroundColor: "#AFC0D2",
+    backgroundColor: "#176B57",
   },
 
   buttonText: {
