@@ -333,55 +333,6 @@ export default function HomeScreen() {
     setMessage("You have been signed out.");
   };
 
-  return (
-    <View style={styles.container}>
-      <Text style={styles.title}>
-        Budget Tracker
-      </Text>
-
-      {user ? (
-        <>
-          <Text style={styles.message}>
-            Signed in as {user.displayName}
-          </Text>
-
-          <Button
-            title="Sign out"
-            onPress={signOut}
-          />
-        </>
-      ) : (
-        <>
-          <Button
-            title="Sign in with GitHub"
-            disabled={!githubRequest}
-            onPress={signInWithGitHub}
-          />
-
-          {Platform.OS === "web" ? (
-            <Button
-              title="Sign in with Google"
-              disabled={!googleRequest}
-              onPress={signInWithGoogleWeb}
-            />
-          ) : (
-            <Button
-              title="Sign in with Google"
-              onPress={signInWithGoogleAndroid}
-            />
-          )}
-        </>
-      )}
-
-      {message !== "" && (
-        <Text style={styles.message}>
-          {message}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   container: {
     flex: 1,
