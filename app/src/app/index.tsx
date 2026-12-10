@@ -333,6 +333,81 @@ export default function HomeScreen() {
     setMessage("You have been signed out.");
   };
 
+  return (
+    <View style={styles.container}>
+      <View style={styles.card}>
+        <Text style={styles.logo}>BT</Text>
+
+        <Text style={styles.title}>Budget Tracker</Text>
+
+        <Text style={styles.subtitle}>
+          Simplify your financial planning.
+        </Text>
+
+        {user ? (
+          <>
+            <Text style={styles.signedInText}>
+              Signed in as {user.displayName}
+            </Text>
+
+            <Pressable style={styles.signOutButton} onPress={signOut}>
+              <Text style={styles.signOutText}>Sign Out</Text>
+            </Pressable>
+          </>
+        ) : (
+          <View style={styles.buttonGroup}>
+            <Pressable
+              style={[
+                styles.providerButton,
+                styles.githubButton,
+                !githubRequest && styles.disabledButton,
+              ]}
+              disabled={!githubRequest}
+              onPress={signInWithGitHub}
+            >
+              <Text style={styles.buttonText}>
+                Continue with GitHub
+              </Text>
+            </Pressable>
+
+            {Platform.OS === "web" ? (
+              <Pressable
+                style={[
+                  styles.providerButton,
+                  styles.googleButton,
+                  !googleRequest && styles.disabledButton,
+                ]}
+                disabled={!googleRequest}
+                onPress={signInWithGoogleWeb}
+              >
+                <Text style={styles.buttonText}>
+                  Continue with Google
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                style={[
+                  styles.providerButton,
+                  styles.googleButton,
+                ]}
+                onPress={signInWithGoogleAndroid}
+              >
+                <Text style={styles.buttonText}>
+                  Continue with Google
+                </Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        {message !== "" && (
+          <Text style={styles.message}>{message}</Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
