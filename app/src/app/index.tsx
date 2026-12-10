@@ -413,14 +413,111 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 20,
-    backgroundColor: '#F1F5F9',
+    padding: 24,
+    backgroundColor: "#F1F7F4",
   },
+
+  card: {
+    width: "100%",
+    maxWidth: 440,
+    alignItems: "center",
+    padding: 32,
+    borderRadius: 24,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#E1ECE7",
+    shadowColor: "#173B31",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.12,
+    shadowRadius: 18,
+    elevation: 5,
+  },
+
+  logo: {
+    width: 64,
+    height: 64,
+    marginBottom: 18,
+    borderRadius: 32,
+    paddingTop: 18,
+    textAlign: "center",
+    backgroundColor: "#176B57",
+    color: "#FFFFFF",
+    fontSize: 20,
+    fontWeight: "800",
+  },
+
   title: {
-    fontSize: 28,
-    fontWeight: "bold",
+    color: "#172E29",
+    fontSize: 30,
+    fontWeight: "800",
+    textAlign: "center",
   },
+
+  subtitle: {
+    marginTop: 10,
+    marginBottom: 28,
+    color: "#64756E",
+    fontSize: 16,
+    textAlign: "center",
+  },
+
+  buttonGroup: {
+    width: "100%",
+  },
+
+  providerButton: {
+    width: "100%",
+    minHeight: 54,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 12,
+    borderRadius: 12,
+    paddingHorizontal: 18,
+  },
+
+  githubButton: {
+    backgroundColor: "#176B57",
+  },
+
+  googleButton: {
+    backgroundColor: "#AFC0D2",
+  },
+
+  buttonText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+
+  disabledButton: {
+    opacity: 0.45,
+  },
+
+  signedInText: {
+    marginBottom: 18,
+    color: "#52645D",
+    fontSize: 16,
+  },
+
+  signOutButton: {
+    width: "100%",
+    minHeight: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    backgroundColor: "#D8E1E8",
+  },
+
+  signOutText: {
+    color: "#26343B",
+    fontSize: 16,
+    fontWeight: "700",
+  },
+
   message: {
     marginTop: 20,
+    color: "#B42318",
+    fontSize: 14,
+    textAlign: "center",
   },
 });
