@@ -4,7 +4,12 @@ import { useRouter } from "expo-router";
 
 import * as SecureStore from "expo-secure-store";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? (Platform.OS === 'android' ? 'http://10.0.2.2:8080': 'http://localhost:8080');
+const API_URL =
+  Platform.OS === "android"
+    ? process.env.EXPO_PUBLIC_ANDROID_API_URL ??
+      "http://10.0.2.2:8080"
+    : process.env.EXPO_PUBLIC_API_URL ??
+      "http://localhost:8080";
 
 type User = {
     id: number;
